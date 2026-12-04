@@ -139,13 +139,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF
 
 ## Foundational discovery
 
+Specification epics use the title format `[EPIC-SPEC] - Issue Title`. GitHub issue numbers are the authoritative work identifiers; refer to them explicitly as `Issue #N` and to pull requests as `PR #N`.
+
 - [#1: ThingAmaJig Discovery and Research Backlog](https://github.com/bdonaldharris/ThingAmaJig/issues/1)
-- [#2: SPEC-001 - Project Purpose, Scope and Design Principles](https://github.com/bdonaldharris/ThingAmaJig/issues/2)
-- [#3: SPEC-002 - Experiment and Trial Lifecycle](https://github.com/bdonaldharris/ThingAmaJig/issues/3)
-- [#4: SPEC-003 - Experiment Definitions and Data Contracts](https://github.com/bdonaldharris/ThingAmaJig/issues/4)
-- [#5: SPEC-004 - Agent Execution and Instrumentation](https://github.com/bdonaldharris/ThingAmaJig/issues/5)
-- [#6: SPEC-005 - Evaluation, Evidence and Reproducibility](https://github.com/bdonaldharris/ThingAmaJig/issues/6)
-- [#7: SPEC-006 - User Interfaces and Research Workbench](https://github.com/bdonaldharris/ThingAmaJig/issues/7)
+- [Issue #2: Project Purpose, Scope and Design Principles](https://github.com/bdonaldharris/ThingAmaJig/issues/2)
+- [Issue #3: Experiment and Trial Lifecycle](https://github.com/bdonaldharris/ThingAmaJig/issues/3)
+- [Issue #4: Experiment Definitions and Data Contracts](https://github.com/bdonaldharris/ThingAmaJig/issues/4)
+- [Issue #5: Agent Execution and Instrumentation](https://github.com/bdonaldharris/ThingAmaJig/issues/5)
+- [Issue #6: Evaluation, Evidence and Reproducibility](https://github.com/bdonaldharris/ThingAmaJig/issues/6)
+- [Issue #7: User Interfaces and Research Workbench](https://github.com/bdonaldharris/ThingAmaJig/issues/7)
 - [#8: Preserve and Document Chirp's Initial Research Pilot](https://github.com/bdonaldharris/ThingAmaJig/issues/8)
 - [#9: Define MVP Scope and Implementation Roadmap](https://github.com/bdonaldharris/ThingAmaJig/issues/9)
 - [#10: Define Research Contribution and Governance Standards](https://github.com/bdonaldharris/ThingAmaJig/issues/10)
