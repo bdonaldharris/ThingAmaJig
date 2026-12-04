@@ -34,7 +34,8 @@ Use the README vocabulary without introducing another nesting level:
 | Subject | Authorized repository/application/task being studied | #4 subject and workspace references; #5 isolation |
 | Run | One fixed execution batch with an ordered, nonempty trial plan | #4 membership/order/lineage; no implicit equivalence to a process |
 | Trial | One treatment execution under recorded conditions, including its evaluation | #4 identifiers and result envelope; #5 invocation boundary |
-| Evaluation | Assessment with its own provenance, distinct from agent execution outcome | #6 criteria, independence, blinding, result validity |
+| Agent Adapter | Invocation/observation mechanism, not the owner of lifecycle decisions | #5 dispatch, stop acknowledgement and instrumentation; #4 provenance |
+| Evaluator / evaluation | Assessment mechanism / its assessment, with provenance distinct from agent execution outcome | #6 criteria, independence, blinding, result validity |
 | Artifact / measurement | Preserved evidence / observed result, with availability and provenance | #4 references/integrity; #6 interpretation |
 
 One run references one frozen experiment revision and its plan. Each planned trial has an identity before dispatch. A trial permits at most one experimental agent invocation in this conservative model; adapter-internal retries and multi-invocation treatments need an explicit #4/#5 decision rather than hidden retries. Run and trial states are separate: a run can be active while a trial is preparing or evaluating.
@@ -64,7 +65,7 @@ These are definition states, not execution outcomes. Runs never mutate a frozen 
 
 | From → to | Trigger / guard | Requester → committing owner | Additional persisted evidence |
 | --- | --- | --- | --- |
-| Absent → draft | Create a research question | O → E | Question, author, initial hypothesis or explicit missing fields |
+| Absent → draft | Create a research question or a new linked revision | O → E | Question, author, initial hypothesis or explicit missing fields; source revision when revising |
 | draft → draft | Edit before freezing | O → E | Revision/diff, treatments, subject/baseline, controls, selected measurements and criteria |
 | draft → defined | Definition validation passes and O freezes it | O → E | Hypothesis, falsifying/contrary outcomes, validation report, immutable resolved definition and digest |
 | draft → draft | Definition validation fails | O → E | Field/semantic errors; no execution permitted |
