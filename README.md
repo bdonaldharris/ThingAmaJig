@@ -142,7 +142,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF
 Specification epics use the title format `[EPIC-SPEC] - Issue Title`. GitHub issue numbers are the authoritative work identifiers; refer to them explicitly as `Issue #N` and to pull requests as `PR #N`.
 
 - [#1: ThingAmaJig Discovery and Research Backlog](https://github.com/bdonaldharris/ThingAmaJig/issues/1)
-- [Issue #2: Project Purpose, Scope and Design Principles](https://github.com/bdonaldharris/ThingAmaJig/issues/2)
+- [Issue #2: Project Purpose, Scope and Design Principles](https://github.com/bdonaldharris/ThingAmaJig/issues/2) — [discovery record](docs/discovery/issue-002-purpose-scope-principles.md)
 - [Issue #3: Experiment and Trial Lifecycle](https://github.com/bdonaldharris/ThingAmaJig/issues/3)
 - [Issue #4: Experiment Definitions and Data Contracts](https://github.com/bdonaldharris/ThingAmaJig/issues/4)
 - [Issue #5: Agent Execution and Instrumentation](https://github.com/bdonaldharris/ThingAmaJig/issues/5)
@@ -155,4 +155,3 @@ Specification epics use the title format `[EPIC-SPEC] - Issue Title`. GitHub iss
 ## License
 
 [MIT](LICENSE). Copyright (c) 2026 B Donald Harris.
-
