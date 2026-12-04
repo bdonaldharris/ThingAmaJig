@@ -1,0 +1,27 @@
+# ThingAmaJig: repository instructions
+
+ThingAmaJig is a lightweight, MIT-licensed NotableBIT Labs research harness for controlled, measurable, reproducible agentic engineering experiments. Initial domains are skill loading, orchestration and automation. Builder Garage is a research beneficiary, not a runtime or architectural dependency.
+
+## Before working
+
+- Read [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [GOVERNANCE.md](../GOVERNANCE.md), the assigned issue and relevant linked issues, including recorded maintainer decisions.
+- Treat the assigned issue as the scope of authorization. Distinguish agreed direction, validated findings, proposals and unresolved decisions. If evidence or authority is missing, document the gap; do not invent it or silently resolve a consequential decision.
+- The current direction is one Python research engine shared by a CLI and lightweight Streamlit UI. Other libraries, formats, storage, adapters and execution approaches remain proposals until accepted.
+- Keep the harness neutral toward evaluated strategies. Introduce complexity only for a demonstrated research need. Preserve the design principles in the README, including isolation, transparency, falsifiability and reproducibility.
+
+## Discovery work
+
+- The foundational issues authorize discovery and documentation only. Do not implement application code, experiments, strategies, production schemas, dependencies, or release automation as part of them. Non-executable illustrative examples are allowed where the issue requests them.
+- Create a focused Markdown record using [the discovery convention](../docs/discovery/README.md) and [template](../docs/discovery/TEMPLATE.md). Address every discovery question and acceptance criterion; explicitly record missing evidence and unresolved decisions.
+- Cite inspectable sources, preferably primary documentation, pinned revisions or durable issue/artifact links. Distinguish observed measurements, reported assertions, estimates, proxies and inferences. Do not imply that unavailable evidence was verified.
+- Preserve original research artifacts and provenance. Never change Builder Garage or its testbed, their verification history, or protected research subject branches. Do not rerun a historical pilot without separate authorization.
+- Keep related specifications consistent; note conflicts and dependencies for reconciliation rather than making unilateral decisions.
+
+## Bootstrap, review and transition
+
+- Copilot is used initially for discovery, then for separately authorized minimal scaffolding after discovery decisions are accepted. Scaffold scope is the approved project structure, dependency management, basic CLI/UI shell, baseline tests and CI; no functional experiment infrastructure.
+- Use a focused pull request targeting the branch confirmed by the maintainer. Link the governing issue, summarize changes, record applicable checks and evidence, and disclose AI assistance and remaining limitations. Do not merge, self-approve or claim maintainer acceptance. Substantive engineering changes require independent review in a separate execution context and explicit human acceptance; apply review proportionally.
+- Do not run `garage init`, introduce Builder Garage files or import its workflow during bootstrap. A separately authorized adoption follows independent scaffold review and maintainer acceptance; functional harness engineering and experimentation follow their respective readiness decisions (see #9 and #10).
+- Keep research review distinct from engineering review. Welcome negative, contradictory and inconclusive results.
+
+Do not publish secrets, private data or unreviewed sensitive artifacts. Follow SECURITY.md for security concerns.
