@@ -1,8 +1,9 @@
-# Discovery: #3 — SPEC-002 Experiment and Trial Lifecycle
+# Discovery: Issue #3 — Experiment and Trial Lifecycle
 
 - Governing issue: [#3](https://github.com/bdonaldharris/ThingAmaJig/issues/3).
 - Status: **Proposed; awaiting review and explicit maintainer decisions.**
 - Related: [#2 purpose](https://github.com/bdonaldharris/ThingAmaJig/issues/2), [#4 contracts](https://github.com/bdonaldharris/ThingAmaJig/issues/4), [#5 execution](https://github.com/bdonaldharris/ThingAmaJig/issues/5), [#6 evaluation](https://github.com/bdonaldharris/ThingAmaJig/issues/6), [#7 interfaces](https://github.com/bdonaldharris/ThingAmaJig/issues/7), [#8 pilot](https://github.com/bdonaldharris/ThingAmaJig/issues/8), [#9 MVP](https://github.com/bdonaldharris/ThingAmaJig/issues/9), [#10 governance](https://github.com/bdonaldharris/ThingAmaJig/issues/10).
+- Completed inputs: [Issue #2 purpose/scope record](issue-002-purpose-scope-principles.md), merged in [PR #14](https://github.com/bdonaldharris/ThingAmaJig/pull/14); [Issue #8 pilot record](issue-008-chirp-skill-loading-pilot.md), merged in [PR #15](https://github.com/bdonaldharris/ThingAmaJig/pull/15).
 - Scope: lifecycle discovery, illustrative traces, and execution-ownership alternatives only. No runner, service, concurrency, schemas, dependencies, experiments, or historical pilot execution.
 
 ## Context and confirmed direction
@@ -11,14 +12,33 @@ The [README](../../README.md) establishes one Python engine shared by CLI and li
 
 Recorded direction in [#9](https://github.com/bdonaldharris/ThingAmaJig/issues/9) separates discovery, authorized minimal scaffolding, independently reviewed/accepted scaffold, separately authorized Builder Garage adoption, and functional-harness/research readiness. Scaffolding excludes the runner described here. The [#10 maintainer decision](https://github.com/bdonaldharris/ThingAmaJig/issues/10#issuecomment-7400392496) confirms issue branches targeting the single permanent `main` branch; repository governance text still calls branching unresolved. This discrepancy belongs to #10 reconciliation, not a lifecycle policy change in this record.
 
-Everything called a state, rule, requirement, or recommendation below is **proposed**. The tables are a reviewable conceptual model, not production data contracts. No lifecycle decision is inferred from backlog inclusion. Reconcile this record with #2 and #4 before final acceptance.
+Everything called a state, rule, requirement, or recommendation below is **proposed**. The tables are a reviewable conceptual model, not production data contracts. No lifecycle decision is inferred from backlog inclusion. This revision reconciles the completed Issue #2 and Issue #8 findings; Issue #4 contract reconciliation remains necessary before final acceptance. Issue #2's [explicit acceptance](https://github.com/bdonaldharris/ThingAmaJig/pull/14#issuecomment-7402767166) accepts the documentation artifact, not its pending recommendations. Issue #8 is completed through PR #15; its record still labels recommendations proposed. Neither completion approves this lifecycle or implementation.
 
 Evidence labels:
 
 - **Observed repository facts:** documentation-only foundation; no executable harness or existing test infrastructure.
 - **Documented external behavior:** Streamlit sessions are per browser tab, scripts rerun on interactions, and Session State does not survive tab reload/closure or server crashes [S5].
 - **Inferences/recommendations:** the lifecycle and ownership design below; not measured or validated by a prototype.
-- **Unavailable evidence:** no interruption, cancellation, duplicate-start, or recovery measurements; no pilot artifacts verified here. Examples are synthetic, not historical trial results.
+- **Verified supplied evidence:** Issue #8 records a 2026-12-05 archive download and 106/106 included-manifest checks; this revision uses that linked verification record, not a new download or replay. Manifest consistency does not establish authorship or execution history [S4].
+- **Archived observations/reported findings:** pilot outputs, scorer results, blinded-review judgments and replay logs are preserved contents, not freshly executed or independently reproduced results [S4].
+- **Unavailable evidence:** no interruption, cancellation, duplicate-start, or recovery measurements; exact pilot model revision, comparable token use, cost and model-only elapsed time are unavailable. Examples remain synthetic, not historical trial results.
+
+### Reconciliation with completed Issues #2 and #8
+
+Issue #2 defines useful research independently of hypothesis confirmation: preserve enough procedure, provenance and limitations for readers to assess positive, contrary or inconclusive findings. Its minimum report and scope test remain proposals, not universal metrics or schemas. Accordingly, lifecycle completion below means the declared procedure and evidence collection finished, not a quality pass, a confirmed hypothesis or project acceptance. The gate applies experiment-selected required evidence and records optional gaps rather than demanding unavailable provider measurements.
+
+Issue #8 provides concrete evidence needs without authorizing infrastructure. The following mapping uses its manifest-checked inventory and archived findings; it does not claim that the pilot followed this proposed lifecycle:
+
+| Completed finding / limitation | Lifecycle implication and remaining decision |
+| --- | --- |
+| Six fresh sessions, three per arm; assignment, pinned task/baseline/skill, model label/settings, patches, handoffs, scoring and review packets retained | Freeze run membership and per-trial conditions; preserve separate execution and evaluator provenance. Historical counts are not a sample-size rule |
+| Archived baseline is `665a4ace0d09f974a8291bbd1c71ac27c7698ec0`; the source comment/handoff used a truncated 37-character value | Preserve exact resolved identifiers and source discrepancies in the gate; do not silently reconstruct a baseline from a malformed reference |
+| Guidance file bytes are recorded; progressive opened-file totals are upper-bound proxies from self-reports, not actual token/context use | Preserve initial instructions, module availability/access and evidence class; expose unavailable measurements, never fill them with inferred token counts |
+| All six archived common scorer outputs are 45/45, but only one trial per arm passed every blinded review dimension | Preserve scorer checks, test/build outcomes and independent rubric judgments separately; completed can include failed quality gates without an engine failure |
+| Common clarification arrived after launch at varying times; directory ownership/instructions were not filesystem isolation | Freeze clarifications before future launch where possible; record delivery timing, recipients and deviations. Preserve actual isolation limits, not a sandbox claim |
+| Archived replay artifacts exist, but Issue #8 ran no pilot/replay scripts; sample-size justification and a materiality margin are absent | Agent-free rescore/inspection stays distinct from new invocation; retain incomplete trials and their denominators. Quality margins, assignment order and incomplete-trial analysis remain Issue #6 decisions |
+
+The pilot's common postlaunch clarification is a documented confounder, not proof of an unauthorized human action; its report separately says there was no direct user intervention in individual trials. The prospective conservative policy below would record such a delivery and stop affected trials if frozen conditions changed. Applying that policy to future trials does not relabel, invalidate or overwrite historical pilot results. If a future treatment deliberately includes adaptive guidance, its authorization and measurement protocol need a separate Issue #4/#5/#6 decision.
 
 ## Discovery questions and findings
 
@@ -51,7 +71,7 @@ Proposed roles:
 - **R — recovery authority:** an explicitly authorized operator using the engine's reconciliation path, only after exclusive ownership is established. It cannot infer that a silent external agent has stopped.
 - Adapters/evaluators report observations to E; neither they nor an experimental agent grant human authorization or change state directly.
 
-Every transition, including creation, proposes a durable record of entity/parent identities, frozen revision, previous/next state, per-entity sequence, timestamp, trigger/reason, requester, committing owner and ownership generation, expected prior state, relevant authorization, and evidence references with integrity/availability status. These are semantic obligations, not a prescribed JSON/JSONL/database schema. Table evidence is **additional** to that common record.
+Every transition, including creation, proposes a durable record of entity/parent identities, frozen revision, previous/next state, per-entity sequence, timestamp, trigger/reason, requester, committing owner and ownership generation, expected prior state, relevant authorization, and evidence references with integrity/availability status. Evidence also identifies its producer/source, collection time, and class: observed measurement, archived record, reported assertion/judgment, estimate/proxy, inference or unavailable. Integrity verification never promotes a historical assertion to a fresh observation. These are semantic obligations, not a prescribed JSON/JSONL/database schema. Table evidence is **additional** to that common record.
 
 E accepts a transition only from its expected state and current ownership generation. Repeated commands return the recorded result rather than another transition; rejected/stale commands retain an audit reason. Only the transitions listed below are permitted. A set of source states in a row means the same rule applies individually to each. Non-transition observations, annotations, and rejected commands do not invent state changes.
 
@@ -94,6 +114,8 @@ Trial identities are allocated during `created → ready`, but trial lifecycle r
 
 Proposed simplest batch policy is **fail-fast**: an invalid/failed trial stops the batch; an individually cancelled trial also stops it with cancellation cause. No implicit skipping or retry. Trials already completed remain completed. Cancellation or failure cannot turn those results into successes or erase them. A run cancellation before `active` has no instantiated trial records; preserve the full plan and explicitly record each planned position as not started.
 
+Issue #8's sample-size and incomplete-trial findings expose a tradeoff: fail-fast can leave arms imbalanced and make missingness depend on treatment or order. It is an operational safety proposal, not an accepted comparison policy. Predeclare ordering, stopping rules and incomplete-trial treatment with Issue #6 before a comparison. Reports retain planned, started, terminal and not-started counts by treatment and stop reasons; do not silently exclude failures, score not-started trials as zero, or substitute reruns for originals. Whether to continue safely after a failure, and how to analyze failures/missingness, remain pending decisions.
+
 The first durably accepted stop cause wins for run classification; subsequent causes are recorded too. A cancellation arriving after `completed` is recorded as too late. An interruption overrides neither history nor known trial outcomes: the run becomes interrupted because its batch finalization was not confirmed. Continue-on-failure and resuming batches are alternatives needing acceptance.
 
 ### 5. Trial lifecycle
@@ -106,7 +128,7 @@ The first durably accepted stop cause wins for run classification; subsequent ca
 | validating → preparing | Checks pass | E → E | Validation report, resolved configuration digest |
 | preparing → executing | Pre-invocation gate passes; persist dispatch intent before invoking | E → E | Gate manifest, invocation identity/intent, adapter acknowledgement when available |
 | executing → evaluating | Agent exit/output collection confirmed; required outputs available | Adapter observation → E | Exit status, output/artifact manifest, missing optional measurements |
-| evaluating → completed | Declared evaluation finishes and evidence is sealed | Evaluator observation → E | Evaluator versions, inputs, checks/judgments, pass/fail/inconclusive findings and limits |
+| evaluating → completed | Declared evaluation finishes and evidence is sealed | Evaluator observation → E | Evaluator versions/inputs, separate check and rubric-dimension outcomes, reviewer identity/role, independence and blinding status/limits, aggregate decision and unavailable evidence |
 | preparing, evaluating → awaiting_intervention | Declared safe checkpoint requires human action; no agent in flight | E → E | Prior phase, question/reason, permitted actions, deadline and authorizing policy |
 | awaiting_intervention → preparing or evaluating | Authorized unchanged-condition continuation to **the recorded prior phase only** | O → E | Actor, decision, reason, before/after evidence and deviation classification |
 | preparing, executing, evaluating → stopping | Phase failure, timeout, or cancellation received | E or O → E | Failure/stop intent, last confirmed progress, target work and stop deadline |
@@ -118,16 +140,16 @@ The first durably accepted stop cause wins for run classification; subsequent ca
 
 All source/destination names in the table are states. `invalid`, `failed`, `cancelled`, `interrupted`, and `completed` are terminal. Nonterminal states describe the current phase; `awaiting_intervention` is a checkpoint, not successful completion. No transition from `executing` directly to a human checkpoint is offered: stop the agent first and create a linked new trial if further invocation is needed.
 
-An evaluator's negative quality finding is a **completed** trial, not an engine failure. Evaluator crash or missing required output is a phase failure; optional unavailable measurements may yield completed/inconclusive only under the predeclared criteria. A nonzero experimental agent exit is a failure under this proposal, not a fabricated evaluation; alternative experiments that intentionally study such exits need a declared #5/#6 policy.
+An evaluator's negative quality finding is a **completed** trial, not an engine failure. As Issue #8 demonstrates, a perfect automated score cannot substitute for independent review or erase failed rubric dimensions; preserve each gate and its provenance even when an aggregate is reported. Record blinding breaches and independence limitations rather than claiming independence from a role label alone. Evaluator crash or missing required output is a phase failure; optional unavailable measurements may yield completed/inconclusive only under the predeclared criteria. A nonzero experimental agent exit is a failure under this proposal, not a fabricated evaluation; alternative experiments that intentionally study such exits need a declared #5/#6 policy.
 
 ### 6. Pre-invocation preservation gate
 
 Before `preparing → executing`, E must durably preserve or explicitly fail on missing required material:
 
-1. Frozen hypothesis/criteria and plan; trial/run/treatment identities and lineage; resolved treatment parameters and instructions, including ordering/loading policy.
+1. Frozen hypothesis/criteria and plan; trial/run/treatment identities and lineage; resolved treatment parameters, task/clarifications and instructions, including ordering/loading policy. Preserve initial guidance and planned module availability; capture actual module access/delivery during execution with its source and measurement limits.
 2. Authorized subject and exact baseline, pinned source/dependency/adapter versions, selected model identity/settings/seed where available, environment facts, and declared unknown provider details.
 3. Isolation/workspace identity and starting-state integrity; authorization and allowed tools/network/paths, resource/time/cost limits and cancellation capabilities. Disposable Git workspaces are not security sandboxes.
-4. Evaluator definitions/versions, selected measurements, required versus optional evidence, and declared intervention/stopping policy.
+4. Evaluator definitions/versions, independent-review rubric and blinding plan where applicable, selected measurements, required versus optional evidence, and declared intervention/stopping policy. For comparisons, preserve the primary outcome, analysis, quality/materiality decision rule and sample-size rationale; this record supplies no numeric thresholds or fixed counts.
 5. Capture destination readiness, input manifest/digests, ownership claim, durable invocation intent and cancellation recheck at dispatch. A run-level preflight does not replace this per-trial check.
 
 Do not persist secret values: preserve safe credential references and availability only. Retain originals in an appropriately restricted evidence location, publish only reviewed safe material, and link any redaction derivative and reason without disclosing sensitive content. Integrity digests establish identity, not authorization or trust. The gate preserves known conditions; it cannot promise identical outputs from nondeterministic or changing providers.
@@ -140,7 +162,7 @@ Do not persist secret values: preserve safe credential references and availabili
 - **Interruptions:** a stale heartbeat or PID alone is not proof of death. R checks ownership generation, process identity and adapter/provider evidence; it preserves uncertainty if confirmation is impossible. Mark unfinished instantiated trials and the run interrupted; never alter already terminal trials. Uninstantiated plan positions are recorded as not started.
 - **Recovery:** read and verify the last durable record and artifact integrity; record missing/torn evidence, do not reconstruct success from logs alone. Reattach read-only to a proven live owner, or establish exclusive recovery authority and reconcile. Recovery takeover claims a new ownership generation that rejects later writes or dispatch attempts from the old generation; this does not stop already dispatched external work, which still requires containment/quiescence checks. The fencing mechanism remains unselected, and takeover must be refused if exclusivity cannot be established. An interrupted trial stays terminal. New agent work requires a separately authorized rerun with new identities, clean baseline, and lineage. No exactly-once external invocation guarantee is claimed.
 - **Authorized interventions:** start/cancel; checkpoint continuation/rejection; force-stop; recovery ownership takeover; rerun; and any proposed condition, scope, limit, instruction, or criterion change require attributable authority and a reason. Agent output requesting permission is evidence, not permission. Record requests, approvals/denials, timing, prior phase, evidence and deviations, including manual edits.
-- **Changes versus continuation:** an unchanged-condition checkpoint may return only to its prior preparing/evaluating phase. A changed input, new agent guidance, manual subject modification, relaxed limit or revised evaluation criterion cannot masquerade as an ordinary continuation. Stop this trial and propose a new revision/trial, or a separately labelled post-hoc evaluation; preserve both versions. Unauthorized effects are recorded as deviations and stop the trial.
+- **Changes versus continuation:** an unchanged-condition checkpoint may return only to its prior preparing/evaluating phase. A changed input, new agent guidance, manual subject modification, relaxed limit or revised evaluation criterion cannot masquerade as an ordinary continuation. Stop this trial and propose a new revision/trial, or a separately labelled post-hoc evaluation; preserve both versions. Record clarification content, sender/authority, recipients, delivery time relative to dispatch, acknowledgement and whether frozen conditions changed. A declared unchanged-condition approval differs from a new task clarification. Unauthorized effects are recorded as deviations and stop the trial; Issue #6 determines comparative eligibility and confounder handling without rewriting observed outcomes.
 - **Timeouts while waiting:** a predeclared checkpoint deadline triggers failure via stopping, not consent. If ownership itself is lost, use interruption instead. No unrecorded human repair or automatic experimental retry.
 
 ### 8. Replay versus rerun
@@ -216,16 +238,16 @@ Propose the conservative state model, pre-invocation evidence gate, fail-fast ba
 | Replay avoids agents; rerun creates new results and retains lineage | Section 8; X5/X7; post-hoc agent assessment contract still open |
 | Execution outlives refresh/closure without duplicate initiation; alternatives and tradeoffs | Ownership and duplicate-prevention options; S5 documented motivation and X8; no runtime validation or guarantee |
 | Authorized and recorded interventions | Sections 2 and 7; X6; authorization representation pending #4/#10 |
-| Unresolved decisions and data-contract terminology reconciliation | Section 1 mapping, decision table below and linked issues; no finalized #4 artifact exists in this checkout |
+| Unresolved decisions and data-contract terminology reconciliation | Completed-input reconciliation above and Section 1 mapping; Issue #2 scope and Issue #8 pilot findings incorporated, with proposals still pending; no finalized Issue #4 artifact exists in this checkout |
 
-Checks performed: repository/governance/template review, source inspection, state/trace walkthrough, and issue acceptance mapping. No application, prototype, test suite, benchmark, historical replay, or pilot rerun is executed by this documentation discovery. Publication checks and independent review findings belong in the PR; acceptance remains a human decision.
+Checks performed: repository/governance/template review, source inspection, state/trace walkthrough, and issue acceptance mapping; revised on 2026-12-05 against the completed Issue #2 and Issue #8 records and their PR/issue status. This reconciliation relies on Issue #8's verification record; it does not redownload the archive or repeat its checks. No application, prototype, test suite, benchmark, historical replay, or pilot rerun is executed by this documentation discovery. Publication checks and independent review findings belong in the PR; acceptance remains a human decision.
 
 ## Decisions requiring maintainer approval
 
 | Decision | Recommendation | Alternatives / rationale | Status / decision link |
 | --- | --- | --- | --- |
 | State names, scope and event contracts | Adopt semantic boundaries only after #4 alignment | Fewer phases simplify storage but hide failure location | Pending — #3/#4 |
-| Batch stopping policy | Fail-fast; preserve completed trials and not-started dispositions | Continue-on-failure might aid comparisons but needs explicit missing-data policy | Pending — #3/#6 |
+| Batch stopping policy | Fail-fast for operational safety; preserve all planned dispositions and treatment counts | Issue #8 incomplete-trial/sample-size findings require comparing safe continuation and predeclared missingness/order policies; fail-fast may bias comparisons | Pending — #3/#6 |
 | Recovery semantics | Terminal interrupted trials; explicit new rerun; no automatic redispatch | In-place resume needs adapter checkpoints and stronger effect guarantees | Pending — #3/#5 |
 | Cancellation and deadlines | Confirm quiescence; record unknown effects; preauthorize force-stop scope | Some external adapters cannot cancel; constrain eligibility or preserve uncertainty | Pending — #3/#5 |
 | Human checkpoints / deviations | Unchanged-condition safe checkpoints only; changed conditions create new lineage | In-trial adaptation may be a valid future treatment if declared and traceable | Pending — #3/#6/#10 |
@@ -235,22 +257,22 @@ Checks performed: repository/governance/template review, source inspection, stat
 
 ## Unresolved questions and next steps
 
-- Obtain maintainer decisions; this record does not resolve #2, #4, #5, #6, #7 or #10 on their behalf. No independent finalized specification in this checkout can establish shared acceptance.
+- Obtain remaining maintainer decisions; this record incorporates completed Issue #2 and Issue #8 findings without accepting their pending recommendations or resolving Issues #4, #5, #6, #7 or #10 on their behalf.
 - Reconcile configuration revisions, parent identities, result/evaluation lineage, missing evidence, ordering, atomic commits and schema evolution with #4; transport and lock recovery remain unselected.
 - Ask #5 which adapters can acknowledge dispatch, expose external work identity, cancel, isolate effects and capture the proposed gate. Define time/cost limits, checkpoint deadlines and secret-safe evidence requirements per adapter.
-- Ask #6 when unavailable observations permit inconclusive completion, how partial trials affect comparisons, and how replay/evaluator changes and human interventions affect validity/blinding.
+- Ask #6 when unavailable observations permit inconclusive completion, how partial trials/fail-fast ordering affect comparisons and denominators, and how separate quality gates, replay/evaluator changes and timed clarifications affect validity/blinding. Use Issue #8's documented confounders and missing materiality/sample-size justification, not its historical six-session count as a default.
 - Ask #7 how start intents survive a lost acknowledgement and how a UI requests cancellation from a CLI owner without owning execution. Acceptance should explicitly distinguish browser, server and host failure guarantees.
-- Let #8 verify pilot evidence before deriving lifecycle requirements from it. Do not modify its source archive, subject branches or verification history, or assume pilot scripts satisfy the proposed replay restrictions.
+- Use the completed Issue #8 inventory, manifest verification and gap register as the pilot input. Archive consistency is verified there; historical trials, scripts, replay and branch observations were not rerun or independently audited. Do not modify its source archive, subject branches or verification history, or assume pilot scripts satisfy the proposed replay restrictions.
 - Let #9 determine minimal executable scope and separately authorize validation. No storage, worker, service or experimental code is approved here.
 
 ## Sources and provenance
 
-Inspected on 2026-12-04; issue contents may evolve. These sources establish scope and reported/documented facts, not acceptance of this proposal.
+Originally inspected on 2026-12-04; reconciled on 2026-12-05 after merging `main` at `50b1d0a5487c8e80749803e67472d23c37473f8f`. Issue contents may evolve. These sources establish scope, verification provenance and documented facts, not acceptance of this proposal.
 
 - **S1:** [Issue #3](https://github.com/bdonaldharris/ThingAmaJig/issues/3), governing discovery questions, deliverables and exclusions; no issue comments at inspection.
-- **S2:** Repository [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md), [GOVERNANCE](../../GOVERNANCE.md), [SECURITY](../../SECURITY.md), [discovery convention](README.md) and [template](TEMPLATE.md), inspected at starting revision `da90708049554be14de86411ad363b6af88894e7`. These establish current direction, authority, evidence and security boundaries.
+- **S2:** Repository [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md), [GOVERNANCE](../../GOVERNANCE.md), [SECURITY](../../SECURITY.md), [discovery convention](README.md) and [template](TEMPLATE.md), originally inspected at `da90708049554be14de86411ad363b6af88894e7`, with merged updates inspected at the `main` revision above. [Issue #2 record](issue-002-purpose-scope-principles.md) and [PR #14 acceptance](https://github.com/bdonaldharris/ThingAmaJig/pull/14#issuecomment-7402767166) establish completed purpose discovery and documentation-only acceptance; pending recommendations remain pending.
 - **S3:** Related discovery issues linked above, especially [#4](https://github.com/bdonaldharris/ThingAmaJig/issues/4) for contracts and [#6](https://github.com/bdonaldharris/ThingAmaJig/issues/6) for evaluation/reproducibility. They coordinate unresolved work, not adopted contracts.
-- **S4:** [Pilot source index](../research/pilot-001-sources.md): existing archive/checksum/replay claims are reported historical findings. No archive downloaded or newly verified here.
+- **S4:** Completed [Issue #8 record](issue-008-chirp-skill-loading-pilot.md) and [pilot source index](../research/pilot-001-sources.md), merged in [PR #15](https://github.com/bdonaldharris/ThingAmaJig/pull/15). They record a 183,553-byte archive, measured SHA-256 `fe8f6b67ca8b62a2da57733844b00284d433490c33d9cf75ac668a5ffd13b2d7`, 106/106 manifest checks, inventory, corrected baseline, archived outcomes and explicit gaps. No new download, checksum verification or execution was performed for this reconciliation. Neither manifest consistency nor issue completion independently validates historical execution or approves proposed requirements.
 - **S5:** Streamlit's [Session State documentation at revision `af1f79c9f47f24b8cdc44701f929f7c8db08e2a3`](https://github.com/streamlit/docs/blob/af1f79c9f47f24b8cdc44701f929f7c8db08e2a3/content/develop/concepts/architecture/session-state.md), especially introduction and caveats. Source retrieved through GitHub after the documentation website was unreachable; this documents session behavior, not a tested ownership design or a selected Streamlit dependency version.
 
 AI assistance: GitHub Copilot drafted this proposal and assisted source/consistency review. Synthetic examples are explanatory artifacts, not agent-generated experimental observations or maintainer acceptance.
