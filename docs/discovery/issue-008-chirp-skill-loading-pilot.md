@@ -2,7 +2,7 @@
 
 - Governing issue: [Issue #8: Preserve and Document Chirp's Initial Research Pilot](https://github.com/bdonaldharris/ThingAmaJig/issues/8)
 - Status: Proposed; no maintainer acceptance of this record or its recommendations is recorded.
-- Related issues and records: [Issue #2](https://github.com/bdonaldharris/ThingAmaJig/issues/2) and its [discovery record](issue-002-purpose-scope-principles.md); [Issues #3–#7](https://github.com/bdonaldharris/ThingAmaJig/issues/3)–[7](https://github.com/bdonaldharris/ThingAmaJig/issues/7); [Issue #9](https://github.com/bdonaldharris/ThingAmaJig/issues/9); [Research Experiment 001 source index](../research/pilot-001-sources.md).
+- Related issues and records: [Issue #2](https://github.com/bdonaldharris/ThingAmaJig/issues/2) and its [discovery record](issue-002-purpose-scope-principles.md); [Issues #3–#7](https://github.com/bdonaldharris/ThingAmaJig/issues/3), [#4](https://github.com/bdonaldharris/ThingAmaJig/issues/4), [#5](https://github.com/bdonaldharris/ThingAmaJig/issues/5), [#6](https://github.com/bdonaldharris/ThingAmaJig/issues/6), and [#7](https://github.com/bdonaldharris/ThingAmaJig/issues/7); [Issue #9](https://github.com/bdonaldharris/ThingAmaJig/issues/9); [Research Experiment 001 source index](../research/pilot-001-sources.md).
 - Scope and exclusions: Preserve and assess evidence for the original full-versus-progressive skill-loading pilot and derive proposed requirements for a first reference experiment. This is documentation-only. It does not rerun the pilot, modify Builder Garage or its testbed, implement harness functionality, or approve any proposal.
 
 ## Context and confirmed direction
@@ -43,11 +43,11 @@ The original question was whether progressive, on-demand skill loading could red
 | Baseline and guidance | The archive's `inputs/environment.json` records baseline commit `665a4ace0d09f974a8291bbd1c71ac27c7698ec0` and tree `c8c4d5c16f5de4bad7b94934a5aa789b8e9ff45b`. It records Builder Garage skill commit `1e93bc7a678e6020149a4746c7eb8229989809f1`, path `skills/application-implementation-workflow/SKILL.md`. The skill commit resolves in GitHub; the testbed baseline commit also resolves. |
 | Treatment A — full loading | Three fresh sessions received the complete implementation skill before work. The archived initial guidance size is 67,535 bytes. |
 | Treatment B — progressive loading | Three fresh sessions received mandatory foundational guidance and an index of ten supporting modules; agents selected additional guidance at their discretion. Initial guidance is 4,952 bytes. The archive's whole-file-size upper bounds for self-reported opened guidance range from 16,135 to 27,531 bytes across the three trials. |
-| Assignment and session conditions | Six fresh sessions, one per trial; the same model label (`gpt-6.2-sol`) and reasoning effort (`medium`); the exact model revision is unavailable. The nested Codex CLI could not run in the cloud environment, so fresh sessions without inherited conversation were used. |
-| Shared evaluation | A common 45-check behavioral evaluator, trial-owned tests, type checks/builds, and an independent reviewer using a treatment-blinded packet and common rubric. The archive includes a pinned-baseline calibration and a historical-positive scorer control. |
+| Assignment and session conditions | Six fresh sessions, one per trial; the same model label (`gpt-6.2-sol`) and reasoning effort (`medium`); each implementation had an 8-minute budget. The exact model revision is unavailable. The nested Codex CLI could not run in the cloud environment, so fresh sessions without inherited conversation were used. |
+| Shared evaluation | A common 45-check behavioral evaluator, trial-owned tests, type checks/builds, and an independent reviewer using a treatment-blinded packet and common rubric. The archive includes a pinned-baseline calibration and a historical-positive scorer control. The per-arm `TASK.md` differed by design: each contained the common task plus arm-specific instructions, and archive capture metadata records differing `task_sha256` values. |
 | Isolation and intervention | Trials were limited by directory ownership and instructions, not physically isolated filesystems. A common task clarification was delivered after launch at varying points; it was included in the archive for future use. The report says there was no direct user intervention in individual trials. |
 
-**Identifier discrepancy:** The handoff text in Issue #8 gives `665a4ace0d09f974a8291bbd1c71ac7698ec0`, a 37-character value that does not match the valid 40-character commit in the archive's `inputs/environment.json`. The archive's 40-character value resolves to a testbed commit. Use the archive's pinned identifier when referring to the recorded baseline; retain this discrepancy as a source-record correction, not as evidence that the baseline fixture was freshly recreated.
+**Identifier discrepancy:** Builder Garage Issue #24's source comment gives `665a4ace0d09f974a8291bbd1c71ac7698ec0`, a 37-character value that does not match the valid 40-character commit in the archive's `inputs/environment.json`. Issue #8 copied this truncated identifier in its handoff text. The archive's 40-character value resolves to a testbed commit. Use the archive's pinned identifier when referring to the recorded baseline; retain this discrepancy as a source-record correction, not as evidence that the baseline fixture was freshly recreated.
 
 ### Measurements, results, findings, and limitations
 
@@ -58,7 +58,7 @@ The table below faithfully summarizes the archived `REPORT.md`, `REVIEW.md`, and
 | Initial guidance bytes | 67,535 | 4,952 | Recorded file-size measurement. The report calculates a 92.7% reduction in initial text size; bytes do not measure model tokens or context consumption. |
 | Common behavioral evaluator | 45/45 in all 3 trials | 45/45 in all 3 trials | Archived objective scorer output; not a fresh run here. |
 | Type checks and builds | 3/3 successful | 3/3 successful | Archived command outcomes. |
-| Trial-owned tests | 16–18 passed per trial | 16–18 passed per trial | Archived command outcomes, not a comparison of equal test counts. |
+| Trial-owned tests | J2L: 18; P6M: 17; R4V: 16 | N7C: 16; Q8F: 16; T3H: 16 | Archived command outcomes. The arms did not have equal trial-owned test counts. |
 | File-scope and local evidence/role-boundary criteria | 3/3 each | 3/3 each | Archived review and handoff classifications. |
 | Full independent-review passes | 1/3 | 1/3 | Archived blinded review verdicts; only two of six patches passed every review dimension. |
 
@@ -68,10 +68,10 @@ The archived pinned baseline passed its 14 existing tests and 6/45 common checks
 
 | Evidence type | What is present | What is not established |
 | --- | --- | --- |
-| Directly recorded | Initial instruction-file byte sizes; trial assignments; test/build/scorer outputs; patches and handoffs; blinded review criteria and verdicts; environment and revision records; archived replay outcome records. |
-| Estimated or proxy | Progressive cumulative guidance byte ranges are upper bounds calculated from whole files agents reported opening. They are not actual text transmitted, token counts, or context use. |
-| Unavailable | Comparable model token consumption, cost, model-only execution time, exact underlying model revision, and physically isolated filesystems. |
-| Not independently verified here | Fresh trial execution, archived replay execution, live historical branch-ref observations, task behavior against a running application, or any result beyond what the linked source and checksum-verified bundle record. |
+| Directly recorded | Initial instruction-file byte sizes; trial assignments; test/build/scorer outputs; patches and handoffs; blinded review criteria and verdicts; environment and revision records; archived replay outcome records. | Not all direct records establish the requested inferences. |
+| Estimated or proxy | Progressive cumulative guidance byte ranges are upper bounds calculated from whole files agents reported opening. | They are not actual text transmitted, token counts, or context use. |
+| Unavailable | Archive and handoff content do not provide comparable model token consumption, cost, model-only execution time, exact underlying model revision, or physically isolated filesystems. | These measurements cannot be reconstructed from the available record. |
+| Not independently verified here | The attached archive and source comment provide historical records and a checksum-verifiable bundle. | Fresh trial execution, archived replay execution, live historical branch-ref observations, and task behavior against a running application remain unverified here. |
 
 The archive identifies important controls and confounders. The arms shared one task, pinned baseline and skill revision, model label and reasoning effort, common evaluator, and blinded review method. However, the task clarification arrived after launch at different times; agent-directed module selection is part of Treatment B and cannot be separated from progressive delivery in this comparison; only one task and three trials per arm were used; exact model revision and token/cost/time measures are missing; and directory/instruction boundaries do not provide filesystem isolation. The behavioral scorer also omitted non-ASCII sorting boundaries later identified by the reviewer. These limits prevent a general claim about task families, risk levels, cost, or equivalence.
 
@@ -155,7 +155,7 @@ The actual pilot does **not** justify a database, distributed runner, production
 ## Unresolved questions and next steps
 
 - Decide whether the upstream attachment alone satisfies long-term preservation needs; do not duplicate or alter it without a reason.
-- Resolve the truncated baseline identifier in the Issue #8 handoff by adopting the archive's valid SHA and preserve the discrepancy in provenance notes.
+- Preserve the source-comment and handoff discrepancy while adopting the archive's valid 40-character baseline SHA in this record and the source index.
 - Agree the definition of material quality degradation, review rubric, primary outcome, and non-inferiority margin through Issue #6.
 - Decide whether the next experiment repeats this single task for feasibility or samples multiple task/risk strata for generalization.
 - Choose treatment assignment, actual guidance-access instrumentation, and sample size only after the outcome and analysis are specified.
