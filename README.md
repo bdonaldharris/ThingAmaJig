@@ -121,7 +121,7 @@ Each experiment selects the measurements it needs. Unavailable measurements must
 
 Research questions, specification findings, and decisions are developed publicly through [GitHub issues](https://github.com/bdonaldharris/ThingAmaJig/issues). Backlog inclusion is neither implementation approval nor a roadmap commitment.
 
-The initial reference experiment is proposed to build on Chirp's full versus progressive skill-loading pilot. The foundation does not verify pilot artifacts or results. Preserving original evidence and identifying gaps comes before deriving harness requirements. Trial counts and sample sizes remain research design decisions.
+The initial reference experiment is proposed to build on Chirp's full versus progressive skill-loading pilot. The [Issue #8 discovery record](docs/discovery/issue-008-chirp-skill-loading-pilot.md) verifies access to the original archive and its included checksum manifest, inventories the reported evidence, and documents limitations. No pilot or replay was rerun; archived outcomes are not fresh measurements. Trial counts and sample sizes remain research design decisions.
 
 ThingAmaJig has no dependency on Builder Garage. Experiments must preserve Builder Garage's verification history and remain isolated from its testbed's main and staging branches. This phase creates documentation and discovery issues only. It does not implement strategies, configure release automation, or determine a final branching/release workflow.
 
