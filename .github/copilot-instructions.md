@@ -4,6 +4,8 @@ ThingAmaJig is a lightweight, MIT-licensed NotableBIT Labs research harness for 
 
 ## Before working
 
+- Specification epic titles use `[EPIC-SPEC] - Issue Title`; do not introduce sequential SPEC numbers. Refer explicitly to `Issue #N` and `PR #N`, and verify the linked issue title and number before working.
+
 - Read [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [GOVERNANCE.md](../GOVERNANCE.md), the assigned issue and relevant linked issues, including recorded maintainer decisions.
 - Treat the assigned issue as the scope of authorization. Distinguish agreed direction, validated findings, proposals and unresolved decisions. If evidence or authority is missing, document the gap; do not invent it or silently resolve a consequential decision.
 - The current direction is one Python research engine shared by a CLI and lightweight Streamlit UI. Other libraries, formats, storage, adapters and execution approaches remain proposals until accepted.

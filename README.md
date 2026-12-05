@@ -121,7 +121,7 @@ Each experiment selects the measurements it needs. Unavailable measurements must
 
 Research questions, specification findings, and decisions are developed publicly through [GitHub issues](https://github.com/bdonaldharris/ThingAmaJig/issues). Backlog inclusion is neither implementation approval nor a roadmap commitment.
 
-The initial reference experiment is proposed to build on Chirp's full versus progressive skill-loading pilot. The foundation does not verify pilot artifacts or results. Preserving original evidence and identifying gaps comes before deriving harness requirements. Trial counts and sample sizes remain research design decisions.
+The initial reference experiment is proposed to build on Chirp's full versus progressive skill-loading pilot. The [Issue #8 discovery record](docs/discovery/issue-008-chirp-skill-loading-pilot.md) verifies access to the original archive and its included checksum manifest, inventories the reported evidence, and documents limitations. No pilot or replay was rerun; archived outcomes are not fresh measurements. Trial counts and sample sizes remain research design decisions.
 
 ThingAmaJig has no dependency on Builder Garage. Experiments must preserve Builder Garage's verification history and remain isolated from its testbed's main and staging branches. This phase creates documentation and discovery issues only. It does not implement strategies, configure release automation, or determine a final branching/release workflow.
 
@@ -139,13 +139,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF
 
 ## Foundational discovery
 
+Specification epics use the title format `[EPIC-SPEC] - Issue Title`. GitHub issue numbers are the authoritative work identifiers; refer to them explicitly as `Issue #N` and to pull requests as `PR #N`.
+
 - [#1: ThingAmaJig Discovery and Research Backlog](https://github.com/bdonaldharris/ThingAmaJig/issues/1)
-- [#2: SPEC-001 - Project Purpose, Scope and Design Principles](https://github.com/bdonaldharris/ThingAmaJig/issues/2)
-- [#3: SPEC-002 - Experiment and Trial Lifecycle](https://github.com/bdonaldharris/ThingAmaJig/issues/3)
-- [#4: SPEC-003 - Experiment Definitions and Data Contracts](https://github.com/bdonaldharris/ThingAmaJig/issues/4)
-- [#5: SPEC-004 - Agent Execution and Instrumentation](https://github.com/bdonaldharris/ThingAmaJig/issues/5)
-- [#6: SPEC-005 - Evaluation, Evidence and Reproducibility](https://github.com/bdonaldharris/ThingAmaJig/issues/6)
-- [#7: SPEC-006 - User Interfaces and Research Workbench](https://github.com/bdonaldharris/ThingAmaJig/issues/7)
+- [Issue #2: Project Purpose, Scope and Design Principles](https://github.com/bdonaldharris/ThingAmaJig/issues/2) — [discovery record](docs/discovery/issue-002-purpose-scope-principles.md)
+- [Issue #3: Experiment and Trial Lifecycle](https://github.com/bdonaldharris/ThingAmaJig/issues/3)
+- [Issue #4: Experiment Definitions and Data Contracts](https://github.com/bdonaldharris/ThingAmaJig/issues/4)
+- [Issue #5: Agent Execution and Instrumentation](https://github.com/bdonaldharris/ThingAmaJig/issues/5)
+- [Issue #6: Evaluation, Evidence and Reproducibility](https://github.com/bdonaldharris/ThingAmaJig/issues/6)
+- [Issue #7: User Interfaces and Research Workbench](https://github.com/bdonaldharris/ThingAmaJig/issues/7)
 - [#8: Preserve and Document Chirp's Initial Research Pilot](https://github.com/bdonaldharris/ThingAmaJig/issues/8)
 - [#9: Define MVP Scope and Implementation Roadmap](https://github.com/bdonaldharris/ThingAmaJig/issues/9)
 - [#10: Define Research Contribution and Governance Standards](https://github.com/bdonaldharris/ThingAmaJig/issues/10)
@@ -153,4 +155,3 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF
 ## License
 
 [MIT](LICENSE). Copyright (c) 2026 B Donald Harris.
-
