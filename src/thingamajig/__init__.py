@@ -1,0 +1,1 @@
+"""ThingAmaJig application scaffold."""
