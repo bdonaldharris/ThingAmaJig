@@ -4,7 +4,21 @@
 
 ThingAmaJig is a lightweight, extensible research harness for controlled, measurable, and reproducible experiments involving agentic engineering. It provides an environment for testing hypotheses without introducing experimental behavior into Builder Garage or other applications under active development.
 
-**Status: foundational specification and discovery.** This repository establishes project documentation and a research backlog. No application, CLI, workbench, runner, adapters, or experimental strategies are implemented.
+**Status: application scaffold and foundational discovery.** A minimal CLI and Streamlit landing page share project metadata. Research execution, runners, adapters, evaluation, and experimental strategies are not implemented.
+
+## Setup and usage
+
+The supported scaffold baseline is Python 3.12 with [uv](https://docs.astral.sh/uv/getting-started/installation/). From a clean checkout, install the locked application and development dependencies:
+
+```sh
+uv sync --locked --python 3.12
+uv run --locked thingamajig --help
+uv run --locked thingamajig --version
+uv run --locked thingamajig info
+uv run --locked streamlit run streamlit_app.py
+```
+
+Run the unit, CLI, and Streamlit smoke tests with `uv run --locked pytest`. The resolved dependency versions are recorded in `uv.lock`; the CI workflow uses the same lockfile and Python baseline. The workbench is a landing page only: no experiment execution or research data storage is available.
 
 ## Purpose and research objectives
 
@@ -65,11 +79,11 @@ The infrastructure conducting an experiment must remain separate from its experi
 | Selection | Status |
 | --- | --- |
 | Python, CLI, Streamlit | Agreed architectural direction |
-| argparse; Pydantic; YAML experiment definitions | Proposed, requiring discovery and validation |
+| Python 3.12, uv, argparse, Streamlit, pytest, Streamlit AppTest | Approved and used for the scaffold ([Issue #23](https://github.com/bdonaldharris/ThingAmaJig/issues/23#issuecomment-7465227925)) |
+| Pydantic; YAML experiment definitions | Proposed, requiring discovery and validation |
 | JSON trial records; JSONL events; Markdown reports | Proposed |
 | Streamlit native charts and/or Altair | Proposed |
 | Local filesystem persistence | Proposed |
-| pytest; Streamlit AppTest | Proposed |
 | Disposable Git workspaces and temporary directories | Proposed workspace isolation; not a security sandbox |
 | Adapter-based agent integration, including subprocess and manual adapters | Proposed |
 | Sequential execution; local, single-user deployment | Proposed initial execution baseline |
@@ -123,7 +137,7 @@ Research questions, specification findings, and decisions are developed publicly
 
 The initial reference experiment is proposed to build on Chirp's full versus progressive skill-loading pilot. The [Issue #8 discovery record](docs/discovery/issue-008-chirp-skill-loading-pilot.md) verifies access to the original archive and its included checksum manifest, inventories the reported evidence, and documents limitations. No pilot or replay was rerun; archived outcomes are not fresh measurements. Trial counts and sample sizes remain research design decisions.
 
-ThingAmaJig has no dependency on Builder Garage. Experiments must preserve Builder Garage's verification history and remain isolated from its testbed's main and staging branches. The foundation does not implement strategies or configure release automation. The repository uses `main` as its only permanent integration branch; release policy remains deferred.
+ThingAmaJig has no dependency on Builder Garage. Experiments must preserve Builder Garage's verification history and remain isolated from its testbed's main and staging branches. The scaffold does not implement strategies or configure release automation. The repository uses `main` as its only permanent integration branch; release policy remains deferred.
 
 Provisional phases are research/specification foundation, minimal executable harness, skill-loading experiments, orchestration experiments, and automation experiments. The MVP will be derived from the first reference experiment and foundational decisions.
 

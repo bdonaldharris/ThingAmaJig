@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "thingamajig"
+version = "0.1.0"
+description = "A research harness for agentic engineering experiments"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "streamlit>=1.40,<2",
+]
+
+[project.scripts]
+thingamajig = "thingamajig.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/thingamajig"]
