@@ -123,7 +123,7 @@ Research questions, specification findings, and decisions are developed publicly
 
 The initial reference experiment is proposed to build on Chirp's full versus progressive skill-loading pilot. The [Issue #8 discovery record](docs/discovery/issue-008-chirp-skill-loading-pilot.md) verifies access to the original archive and its included checksum manifest, inventories the reported evidence, and documents limitations. No pilot or replay was rerun; archived outcomes are not fresh measurements. Trial counts and sample sizes remain research design decisions.
 
-ThingAmaJig has no dependency on Builder Garage. Experiments must preserve Builder Garage's verification history and remain isolated from its testbed's main and staging branches. This phase creates documentation and discovery issues only. It does not implement strategies, configure release automation, or determine a final branching/release workflow.
+ThingAmaJig has no dependency on Builder Garage. Experiments must preserve Builder Garage's verification history and remain isolated from its testbed's main and staging branches. The foundation does not implement strategies or configure release automation. The repository uses `main` as its only permanent integration branch; release policy remains deferred.
 
 Provisional phases are research/specification foundation, minimal executable harness, skill-loading experiments, orchestration experiments, and automation experiments. The MVP will be derived from the first reference experiment and foundational decisions.
 
@@ -135,7 +135,7 @@ Research questions, independent experiments, alternative approaches, contradicto
 
 Independent exploration and reporting require no prior maintainer authorization. Substantive changes to the shared project remain issue-driven, independently reviewed as appropriate, and subject to maintainer approval before merge. Engineering review and research review answer different questions; some contributions need both.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md). Contribution and governance procedures are provisional pending [governance discovery (#10)](https://github.com/bdonaldharris/ThingAmaJig/issues/10).
+See [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md). The [single-main branching decision](https://github.com/bdonaldharris/ThingAmaJig/issues/10#issuecomment-7400392496) and [bootstrap review and acceptance procedure](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) are approved. Detailed long-term governance, release policy and branch protection remain deferred.
 
 ## Foundational discovery
 

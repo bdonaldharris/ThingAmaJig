@@ -2,7 +2,7 @@
 
 ThingAmaJig is a public NotableBIT Labs research project, maintainer-led and community-contributed.
 
-**Provisional:** these contribution procedures remain subject to [Define Research Contribution and Governance Standards (#10)](https://github.com/bdonaldharris/ThingAmaJig/issues/10). The branching and release strategy is unresolved.
+**Provisional:** the participation baseline remains in effect, and the [single-main branching decision](https://github.com/bdonaldharris/ThingAmaJig/issues/10#issuecomment-7400392496) and [bootstrap review and acceptance procedure](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) are approved. Detailed long-term governance, release policy and branch protection remain deferred.
 
 ## Participation
 
@@ -28,12 +28,22 @@ A research report can be useful without adding code to the harness. Experimental
 
 ## Substantive shared changes
 
-1. Start from or link an issue with purpose, scope, verifiable acceptance criteria, and relevant decisions. Discuss uncertain scope with maintainers before investing in shared implementation.
-2. Investigate unresolved questions and record findings on the originating issue or link a durable accessible artifact from it. Distinguish proposals from accepted decisions.
-3. Submit a focused pull request linking the issue, change, validation evidence, limitations, and applicable review records. Coordinate the target branch with a maintainer while branching policy is unresolved.
-4. Obtain review proportional to the change. Substantive engineering changes require review independent of their implementation. Record the reviewed revision, findings, and disposition on the issue or linked pull request.
-5. Correct blocking findings and obtain independent re-review of affected changes.
-6. Obtain explicit maintainer acceptance before merge and satisfy any applicable repository checks. Independent review does not authorize merge.
+Substantive shared changes are issue-driven. Start from or link an issue with purpose, scope, verifiable acceptance criteria, and relevant decisions; discuss uncertain scope with maintainers. Record findings and distinguish proposals from accepted decisions. Submit a focused pull request linking the issue, changes, validation evidence, limitations, and applicable review records.
+
+Review is proportional to scope, risk, and uncertainty. Substantive engineering changes require independent engineering review; correct blocking findings and re-review affected changes. Record the review scope, revision, evidence, findings, and disposition on the issue or linked pull request. Explicit maintainer acceptance and applicable checks are required before merge. Independent review does not authorize merge.
+
+## Bootstrap pull request procedure
+
+The [maintainer-approved](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) procedure applies prospectively to bootstrap changes, including the separately authorized initial scaffold. It does not adopt Builder Garage's full lifecycle or establish release policy. Approval of the procedure does not accept any particular change or authorize its merge.
+
+1. Start from an explicitly authorized issue with defined scope, verifiable acceptance criteria, and relevant decisions. Record unresolved questions and distinguish proposals from accepted decisions.
+2. Submit a focused issue-branch pull request to `main` linking the issue and summarizing decisions, changes, checks and results, limitations, and material AI assistance.
+3. Obtain independent engineering review of the exact full commit SHA in a separate context. Record the review scope, reviewer, evidence, findings and dispositions. Add distinct research review when methodology or research claims change.
+4. Correct blocking findings and re-review affected changes at the updated revision.
+5. After review and applicable checks, a human maintainer records acceptance on the pull request before merge: `Accepted for merge: <full commit SHA>; review: <link>; limitations: <summary or none>`. Acceptance applies only to that revision; changes require re-review of affected material and acceptance of the resulting revision.
+6. Satisfy GitHub-required approvals and other applicable requirements. The acceptance record does not bypass either; if they cannot be satisfied, stop and seek an authorized resolution.
+
+For a sole-maintainer contribution, independent engineering review must still come from someone other than the implementer. The maintainer records acceptance separately using the same revision-specific format; this does not replace any GitHub-required approval. Scaffold acceptance and authorization to run `garage init` are separate gates; `garage init` requires its own explicit authorization after scaffold acceptance.
 
 No Builder Garage installation, commands, skills, vendor integration, or runtime is required to contribute.
 
@@ -52,7 +62,7 @@ The implementer does not perform their own independent engineering review. When 
 
 Minor corrections that change no meaning, such as typos or formatting, may be proposed directly as a pull request without a separate issue. Maintainer acceptance still applies. Maintainers may request a governing issue or deeper review when a change affects behavior, standards, methodology, evidence, or conclusions.
 
-Independent research reporting does not require the engineering integration lifecycle unless it also changes the shared implementation. Exact review thresholds, timing, and acceptance records will be resolved through governance discovery.
+Independent research reporting does not require the engineering integration lifecycle unless it also changes the shared implementation. Review thresholds and timing beyond the bootstrap procedure remain deferred for future governance decisions.
 
 ## AI-assisted contributions
 
@@ -62,5 +72,5 @@ AI assistance is welcome. Identify material AI involvement, including the tool o
 
 [GOVERNANCE.md](GOVERNANCE.md) defines current authority. Maintainers accept shared changes; research disagreement is not by itself a reason to suppress valid findings. Decisions and reasons should remain with the relevant issue or pull request.
 
-Whether to adopt Builder Garage's staging-to-main workflow or a simpler alternative remains open. This document establishes no release automation or branch protection settings.
+`main` is the only permanent integration branch. Work on open issues uses issue-specific branches and pull requests targeting `main`; no permanent `staging` branch is required. This decision does not establish a release process, release automation, or branch protection settings. Builder Garage remains a separately authorized engineering checkpoint after scaffold review and acceptance, not a runtime dependency.
 
