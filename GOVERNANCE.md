@@ -2,7 +2,7 @@
 
 ThingAmaJig is a public NotableBIT Labs Experimental Agentic Engineering Harness. It is **maintainer-led and community-contributed**.
 
-**Provisional:** this document sets an initial participation and authority baseline. Detailed procedures remain subject to [Define Research Contribution and Governance Standards (#10)](https://github.com/bdonaldharris/ThingAmaJig/issues/10). No final branching or release strategy has been adopted.
+**Provisional:** this document sets an initial participation and authority baseline. The [single-main branching decision](https://github.com/bdonaldharris/ThingAmaJig/issues/10#issuecomment-7400392496) and [bootstrap review and acceptance procedure](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) are approved. Detailed long-term governance, release policy and branch protection remain deferred.
 
 ## Authority and participation
 
@@ -34,19 +34,30 @@ Some changes require both engineering and research review. Independent review an
 
 The implementer cannot perform the independent engineering review of their own work. Agent implementation and review use separate invocations and execution contexts. Corrections affecting reviewed material require re-review. Record review scope, revision, evidence, findings, and disposition on the governing issue or linked pull request.
 
-Maintainer acceptance is an explicit human decision about the identified revision. Agents may assist with work and record authorized decisions but cannot infer or grant acceptance. Where GitHub prevents a sole maintainer from approving their own pull request, project acceptance must still be explicit and separate from independent review. The exact acceptance record is an outstanding governance decision; comments do not substitute for GitHub-required approving reviews.
+Maintainer acceptance is an explicit human decision about the identified revision. Agents may assist with work and record authorized decisions but cannot infer or grant acceptance. Where GitHub prevents a sole maintainer from approving their own pull request, project acceptance must still be explicit and separate from independent review. The revision-specific record below does not substitute for GitHub-required approving reviews.
+
+## Bootstrap review and acceptance procedure
+
+The [maintainer-approved](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) lightweight procedure applies prospectively to bootstrap changes, including the separately authorized initial scaffold. It does not adopt Builder Garage's full lifecycle or establish release policy. Approval of the procedure does not accept any particular change or authorize its merge.
+
+1. Work from an explicitly authorized issue with defined scope and verifiable acceptance criteria.
+2. Submit a focused issue-branch pull request to `main` that links the issue and summarizes decisions, changes, checks and results, limitations, and material AI assistance.
+3. Obtain independent engineering review of the exact full commit SHA in a separate context. Record the review scope, reviewer, evidence, findings and dispositions. Add distinct research review when methodology or research claims change.
+4. Correct blocking findings and re-review affected changes at the updated revision.
+5. After review and applicable checks, a human maintainer records acceptance on the pull request before merge: `Accepted for merge: <full commit SHA>; review: <link>; limitations: <summary or none>`. Acceptance applies only to that revision; changes require re-review of affected material and acceptance of the resulting revision.
+6. Satisfy GitHub-required approvals and other applicable requirements. The acceptance record does not bypass either; if they cannot be satisfied, stop and seek an authorized resolution.
+
+For a sole-maintainer contribution, the independent engineering review must still come from someone other than the implementer. The maintainer records acceptance separately using the same revision-specific format; this record does not replace any GitHub-required approval. Scaffold acceptance and authorization to run `garage init` are separate gates; `garage init` requires its own explicit authorization after scaffold acceptance.
 
 ## Proportional participation
 
 Independent experimentation and reporting do not require advance maintainer authorization. Small corrections that change no meaning may use a pull request without a separate issue. Substantive shared changes require an issue and applicable review before acceptance.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) describes the provisional contribution procedure. Governance discovery will establish contribution categories, review thresholds and timing, experimental code integration, AI-assisted participation, and acceptance records.
+[CONTRIBUTING.md](CONTRIBUTING.md) describes the contribution procedure. Exact review thresholds and timing, experimental code integration, AI review boundaries and other detailed long-term governance remain deferred.
 
 ## Branching and releases
 
-Whether ThingAmaJig adopts Builder Garage's full staging-to-main release workflow or a simpler alternative is unresolved. The initial documentation bootstrap is explicitly authorized by the founder; it does not establish a general direct-push policy.
-
-Future shared changes use pull requests with a maintainer-confirmed target while policy is unresolved. No release automation or branch protection policy is established by this foundation.
+`main` is the only permanent integration branch. Work on open issues uses issue-specific branches and pull requests targeting `main`; no permanent `staging` branch is required. This decision does not establish a release process, release automation, or branch protection policy. Builder Garage remains a separately authorized engineering checkpoint after scaffold review and acceptance, not a runtime dependency.
 
 ## Conduct, security, and licensing
 
