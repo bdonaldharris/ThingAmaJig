@@ -2,7 +2,7 @@
 
 ThingAmaJig is a public NotableBIT Labs research project, maintainer-led and community-contributed.
 
-**Provisional:** the participation baseline remains in effect, and the [single-main branching decision](https://github.com/bdonaldharris/ThingAmaJig/issues/10#issuecomment-7400392496) and [bootstrap review and acceptance procedure](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) are approved. Detailed long-term governance, release policy and branch protection remain deferred.
+**Provisional:** the participation baseline remains in effect, and the [single-main branching decision](https://github.com/bdonaldharris/ThingAmaJig/issues/10#issuecomment-7400392496) and the [post-adoption engineering governance decision](https://github.com/bdonaldharris/ThingAmaJig/issues/33#issuecomment-7558587294) are approved: Builder Garage governs how we engineer, and ThingAmaJig governs what we research. The earlier [bootstrap review and acceptance procedure](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) is kept below as history. Detailed long-term governance, release policy and branch protection remain deferred.
 
 ## Participation
 
@@ -30,9 +30,16 @@ A research report can be useful without adding code to the harness. Experimental
 
 Substantive shared changes are issue-driven. Start from or link an issue with purpose, scope, verifiable acceptance criteria, and relevant decisions; discuss uncertain scope with maintainers. Record findings and distinguish proposals from accepted decisions. Submit a focused pull request linking the issue, changes, validation evidence, limitations, and applicable review records.
 
-Review is proportional to scope, risk, and uncertainty. Substantive engineering changes require independent engineering review; correct blocking findings and re-review affected changes. Record the review scope, revision, evidence, findings, and disposition on the issue or linked pull request. Explicit maintainer acceptance and applicable checks are required before merge. Independent review does not authorize merge.
+Builder Garage governs how we engineer, and ThingAmaJig governs what we research ([GOVERNANCE.md](GOVERNANCE.md#engineering-and-research-authority)).
+
+- **Builder Garage governs** engineering discovery, issue authoring, implementation readiness, implementation, independent engineering review, pull request integration, and engineering acceptance and evidence records. Its project configuration is `.garage/config.yaml`.
+- **ThingAmaJig keeps authority over** project direction and governance, research questions and priorities, research methodology and integrity, experimental authorization, research-specific review and acceptance, and interpretation and publication of research findings.
+
+Review is proportional to scope, risk, and uncertainty. Substantive engineering changes require independent engineering review; correct blocking findings and re-review affected changes. Record the review scope, revision, evidence, findings, and disposition on the issue or linked pull request. Explicit maintainer acceptance and applicable checks are required before merge. Independent review does not authorize merge. Changes to methodology or research claims also need research review, which ThingAmaJig maintainers keep ([GOVERNANCE.md](GOVERNANCE.md#engineering-and-research-authority)). Independent research contributors do not need to install or use Builder Garage.
 
 ## Bootstrap pull request procedure
+
+**Historical; superseded for engineering changes.** Under the [post-adoption engineering governance decision](https://github.com/bdonaldharris/ThingAmaJig/issues/33#issuecomment-7558587294), Builder Garage's engineering workflows replace this procedure. It is kept as the record of how bootstrap changes, including the initial scaffold and the Builder Garage adoption checkpoint, were reviewed and accepted. Records accepted under it remain valid as recorded.
 
 The [maintainer-approved](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) procedure applies prospectively to bootstrap changes, including the separately authorized initial scaffold. It does not adopt Builder Garage's full lifecycle or establish release policy. Approval of the procedure does not accept any particular change or authorize its merge.
 
@@ -51,8 +58,8 @@ No Builder Garage installation, commands, skills, vendor integration, or runtime
 
 | Review | Focus |
 | --- | --- |
-| Engineering review | Implementation correctness, requirements, regressions, and maintainability |
-| Research review | Methodology, experimental controls, reproducibility, evidence, and whether conclusions follow from results |
+| Engineering review | Implementation correctness, requirements, regressions, and maintainability; follows Builder Garage's independent review workflow |
+| Research review | Methodology, experimental controls, reproducibility, evidence, and whether conclusions follow from results; kept by ThingAmaJig maintainers |
 
 Some contributions need both. A correct implementation does not establish a valid research conclusion, and an interesting finding does not establish implementation correctness.
 
@@ -60,9 +67,9 @@ The implementer does not perform their own independent engineering review. When 
 
 ## Proportional process
 
-Minor corrections that change no meaning, such as typos or formatting, may be proposed directly as a pull request without a separate issue. Maintainer acceptance still applies. Maintainers may request a governing issue or deeper review when a change affects behavior, standards, methodology, evidence, or conclusions.
+Minor corrections that change no meaning, such as typos or formatting, may be proposed directly as a pull request without a separate issue, through Builder Garage's small-correction path. Maintainer acceptance still applies. Maintainers may request a governing issue or deeper review when a change affects behavior, standards, methodology, evidence, or conclusions.
 
-Independent research reporting does not require the engineering integration lifecycle unless it also changes the shared implementation. Review thresholds and timing beyond the bootstrap procedure remain deferred for future governance decisions.
+Independent research reporting does not require the engineering integration lifecycle unless it also changes the shared implementation. Engineering review follows Builder Garage's workflows and `.garage/config.yaml`. Research review thresholds and timing remain deferred for future governance decisions.
 
 ## AI-assisted contributions
 
@@ -72,5 +79,5 @@ AI assistance is welcome. Identify material AI involvement, including the tool o
 
 [GOVERNANCE.md](GOVERNANCE.md) defines current authority. Maintainers accept shared changes; research disagreement is not by itself a reason to suppress valid findings. Decisions and reasons should remain with the relevant issue or pull request.
 
-`main` is the only permanent integration branch. Work on open issues uses issue-specific branches and pull requests targeting `main`; no permanent `staging` branch is required. This decision does not establish a release process, release automation, or branch protection settings. Builder Garage, adopted as a separately authorized engineering checkpoint after scaffold acceptance ([Issue #33](https://github.com/bdonaldharris/ThingAmaJig/issues/33)), governs engineering workflows; it is not a runtime dependency.
+`main` is the only permanent integration branch. Work on open issues uses issue-specific branches and pull requests targeting `main`; no permanent `staging` branch is required. This decision does not establish a release process, release automation, or branch protection settings. Builder Garage, adopted as a separately authorized engineering checkpoint after scaffold acceptance ([Issue #33](https://github.com/bdonaldharris/ThingAmaJig/issues/33)), governs engineering workflows, as [GOVERNANCE.md](GOVERNANCE.md#engineering-and-research-authority) describes; it is not a runtime or architectural dependency.
 

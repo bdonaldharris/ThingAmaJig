@@ -133,7 +133,7 @@ Each experiment selects the measurements it needs. Unavailable measurements must
 
 ## Public discovery and project boundaries
 
-Research questions, specification findings, and decisions are developed publicly through [GitHub issues](https://github.com/bdonaldharris/ThingAmaJig/issues). Backlog inclusion is neither implementation approval nor a roadmap commitment.
+Research questions, specification findings, and decisions are developed publicly through [GitHub issues](https://github.com/bdonaldharris/ThingAmaJig/issues) and [GitHub Discussions](https://github.com/bdonaldharris/ThingAmaJig/discussions). Research candidates, explorations, suggestions, and non-blocking suspected bugs are recorded in Discussions (report security vulnerabilities privately under [SECURITY.md](SECURITY.md)); governing work and decisions stay on issues. Backlog inclusion is neither implementation approval nor a roadmap commitment.
 
 The initial reference experiment is proposed to build on Chirp's full versus progressive skill-loading pilot. The [Issue #8 discovery record](docs/discovery/issue-008-chirp-skill-loading-pilot.md) verifies access to the original archive and its included checksum manifest, inventories the reported evidence, and documents limitations. No pilot or replay was rerun; archived outcomes are not fresh measurements. Trial counts and sample sizes remain research design decisions.
 
@@ -147,15 +147,15 @@ Provisional phases are research/specification foundation, minimal executable har
 
 Research questions, independent experiments, alternative approaches, contradictory findings, negative and inconclusive results, experimental strategies, documentation improvements, and engineering contributions are welcome.
 
-Independent exploration and reporting require no prior maintainer authorization. Substantive changes to the shared project remain issue-driven, independently reviewed as appropriate, and subject to maintainer approval before merge. Engineering review and research review answer different questions; some contributions need both.
+Independent exploration and reporting require no prior maintainer authorization. Substantive changes to the shared project remain issue-driven, independently reviewed as appropriate, and subject to maintainer approval before merge. Engineering review and research review answer different questions; some contributions need both. Builder Garage governs how we engineer; ThingAmaJig governs what we research.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md). The [single-main branching decision](https://github.com/bdonaldharris/ThingAmaJig/issues/10#issuecomment-7400392496) and [bootstrap review and acceptance procedure](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) are approved. Detailed long-term governance, release policy and branch protection remain deferred.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md). The [single-main branching decision](https://github.com/bdonaldharris/ThingAmaJig/issues/10#issuecomment-7400392496) and the [post-adoption engineering governance decision](https://github.com/bdonaldharris/ThingAmaJig/issues/33#issuecomment-7558587294) are approved; the earlier [bootstrap review and acceptance procedure](https://github.com/bdonaldharris/ThingAmaJig/issues/22#issuecomment-7451799811) is kept in GOVERNANCE.md as history. Detailed long-term governance, release policy and branch protection remain deferred.
 
 ## Foundational discovery
 
 Specification epics use the title format `[EPIC-SPEC] - Issue Title`. GitHub issue numbers are the authoritative work identifiers; refer to them explicitly as `Issue #N` and to pull requests as `PR #N`.
 
-- [#1: ThingAmaJig Discovery and Research Backlog](https://github.com/bdonaldharris/ThingAmaJig/issues/1)
+- [#1: ThingAmaJig Discovery and Research Backlog](https://github.com/bdonaldharris/ThingAmaJig/issues/1), now closed; its research candidates moved to [GitHub Discussions](https://github.com/bdonaldharris/ThingAmaJig/discussions)
 - [Issue #2: Project Purpose, Scope and Design Principles](https://github.com/bdonaldharris/ThingAmaJig/issues/2) — [discovery record](docs/discovery/issue-002-purpose-scope-principles.md)
 - [Issue #3: Experiment and Trial Lifecycle](https://github.com/bdonaldharris/ThingAmaJig/issues/3)
 - [Issue #4: Experiment Definitions and Data Contracts](https://github.com/bdonaldharris/ThingAmaJig/issues/4)
