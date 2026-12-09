@@ -1,0 +1,456 @@
+"""Portable local evidence store (schema version 1).
+
+The store lives at an explicit directory outside any Git working tree (#30
+R30-3). It never overwrites a file: records are created exclusively, and logs
+are only appended to. Layout::
+
+    <root>/store.json
+    <root>/experiments/<experiment_id>/definition.yaml   exact approved bytes
+    <root>/experiments/<experiment_id>/manifest.json     SHA-256 digests
+    <root>/experiments/<experiment_id>/materials/<sha256>
+    <root>/experiments/<experiment_id>/trials/<uuid>/trial.json
+    <root>/experiments/<experiment_id>/trials/<uuid>/events.jsonl
+    <root>/experiments/<experiment_id>/trials/<uuid>/measurements.jsonl
+
+Trials are recorded one at a time by a single owner; concurrent writers are not
+supported.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+
+from thingamajig.definition import SCHEMA_VERSION, LoadedDefinition, load_definition
+from thingamajig.materials import verify_materials
+
+__all__ = [
+    "TERMINAL_STATES",
+    "EvidenceClass",
+    "EvidenceStore",
+    "EvidenceStoreError",
+    "ExperimentManifest",
+    "MeasurementRecord",
+    "StateEvent",
+    "TrialRecord",
+    "TrialState",
+]
+
+Text = Annotated[str, StringConstraints(min_length=1)]
+Clock = Callable[[], datetime]
+IdFactory = Callable[[], uuid.UUID]
+
+
+class EvidenceStoreError(Exception):
+    """A store operation was refused, or stored evidence failed an integrity check."""
+
+
+class TrialState(StrEnum):
+    """Trial states (#30 R30-4)."""
+
+    PLANNED = "planned"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+    CANCELLED = "cancelled"
+    INFRASTRUCTURE_FAILED = "infrastructure-failed"
+
+
+TERMINAL_STATES = frozenset(
+    {
+        TrialState.COMPLETED,
+        TrialState.FAILED,
+        TrialState.INTERRUPTED,
+        TrialState.CANCELLED,
+        TrialState.INFRASTRUCTURE_FAILED,
+    }
+)
+
+# planned -> running -> exactly one terminal state (#30 R30-4).
+_ALLOWED: dict[TrialState, frozenset[TrialState]] = {
+    TrialState.PLANNED: frozenset({TrialState.RUNNING}),
+    TrialState.RUNNING: TERMINAL_STATES,
+}
+
+
+class EvidenceClass(StrEnum):
+    """How a value was obtained (#29 item 5; #30 acceptance criteria)."""
+
+    DIRECT_OBSERVATION = "direct_observation"
+    ASSERTION = "assertion"
+    ESTIMATE = "estimate"
+    PROXY = "proxy"
+    UNAVAILABLE = "unavailable"
+
+
+class _Record(BaseModel):
+    # JSON has no NaN or infinity; refusing them keeps every record readable.
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True, allow_inf_nan=False)
+
+
+class _Logged(_Record):
+    """A record appended to a JSON Lines log, numbered from 1."""
+
+    seq: Annotated[int, Field(ge=1)]
+    recorded_at: AwareDatetime
+
+
+class StoreInfo(_Record):
+    kind: Literal["thingamajig-evidence-store"]
+    schema_version: Literal[1]
+
+
+class ExperimentManifest(_Record):
+    """SHA-256 digests of the stored definition and its materials."""
+
+    schema_version: Literal[1]
+    experiment_id: Text
+    definition_sha256: Text
+    materials: dict[Text, Text]
+    recorded_at: AwareDatetime
+
+
+class Lineage(_Record):
+    """The infrastructure-failed trial this trial replaces, if any (#29 D8, D15)."""
+
+    replaces: uuid.UUID | None
+
+
+class TrialRecord(_Record):
+    """A trial's identity and assignment. Written once; never changed."""
+
+    schema_version: Literal[1]
+    trial_id: uuid.UUID
+    experiment_id: Text
+    definition_sha256: Text
+    stage: Literal["A", "B"]
+    task: Text
+    arm: Text
+    allocation_order: Annotated[int, Field(ge=1)]
+    lineage: Lineage
+    created_at: AwareDatetime
+
+
+class StateEvent(_Logged):
+    """One state transition, appended to ``events.jsonl``."""
+
+    kind: Literal["state"]
+    from_state: TrialState | None
+    to_state: TrialState
+    note: str | None
+
+
+class MeasurementRecord(_Logged):
+    """One measurement with its evidence class and source (#29 item 5).
+
+    An unavailable value is recorded as unavailable, with a reason, never as zero.
+    """
+
+    name: Text
+    evidence_class: EvidenceClass
+    value: int | float | str | None
+    unit: str | None
+    source: Text
+    unavailable_reason: str | None
+
+    @model_validator(mode="after")
+    def _unavailable_has_no_value(self) -> MeasurementRecord:
+        if self.evidence_class is EvidenceClass.UNAVAILABLE:
+            if self.value is not None:
+                raise ValueError("an unavailable measurement has no value")
+            if not self.unavailable_reason:
+                raise ValueError("an unavailable measurement needs a reason")
+        else:
+            if self.value is None:
+                raise ValueError(f"a {self.evidence_class.value} measurement needs a value; record it as unavailable instead")
+            if self.unavailable_reason is not None:
+                raise ValueError("only an unavailable measurement has an unavailable_reason")
+        return self
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class EvidenceStore:
+    """A write-once evidence store at an explicit directory."""
+
+    def __init__(self, root: Path, *, clock: Clock = _now, new_id: IdFactory = uuid.uuid4) -> None:
+        _refuse_git_working_tree(root)
+        self.root = root
+        self._clock = clock
+        self._new_id = new_id
+
+    @classmethod
+    def create(cls, root: Path, *, clock: Clock = _now, new_id: IdFactory = uuid.uuid4) -> EvidenceStore:
+        """Create a new store at ``root``, which must not exist or be empty."""
+        _refuse_git_working_tree(root)
+        root.mkdir(parents=True, exist_ok=True)
+        if any(root.iterdir()):
+            raise EvidenceStoreError(f"store directory is not empty: {root}")
+        info = StoreInfo(kind="thingamajig-evidence-store", schema_version=SCHEMA_VERSION)
+        _write_new(root / "store.json", _json(info))
+        return cls(root, clock=clock, new_id=new_id)
+
+    @classmethod
+    def open(cls, root: Path, *, clock: Clock = _now, new_id: IdFactory = uuid.uuid4) -> EvidenceStore:
+        """Open an existing store at ``root``."""
+        store = cls(root, clock=clock, new_id=new_id)
+        _read_model(root / "store.json", StoreInfo)
+        return store
+
+    # Experiments
+
+    def record_experiment(self, definition_path: Path) -> ExperimentManifest:
+        """Validate a definition and its materials, then store them exactly.
+
+        Raises ``DefinitionError`` if validation fails, before anything is written.
+        """
+        loaded = load_definition(definition_path)
+        contents = verify_materials(loaded)
+        return self._store_experiment(loaded, contents)
+
+    def _store_experiment(self, loaded: LoadedDefinition, contents: dict[str, bytes]) -> ExperimentManifest:
+        experiment_id = loaded.definition.experiment_id
+        final = self._experiment_dir(experiment_id)
+        if final.exists():
+            raise EvidenceStoreError(f"experiment already recorded: {experiment_id}")
+        final.parent.mkdir(exist_ok=True)
+        # Build the experiment beside its final place, then rename it into place,
+        # so a failed write never leaves a partial experiment behind.
+        building = final.with_name(f".{experiment_id}.{uuid.uuid4().hex}.building")
+        (building / "materials").mkdir(parents=True)
+        for digest, content in sorted(contents.items()):
+            _write_new(building / "materials" / digest, content)
+        _write_new(building / "definition.yaml", loaded.raw)
+        manifest = ExperimentManifest(
+            schema_version=SCHEMA_VERSION,
+            experiment_id=experiment_id,
+            definition_sha256=loaded.sha256,
+            materials={where: ref.sha256 for where, ref in loaded.definition.material_refs().items()},
+            recorded_at=self._clock(),
+        )
+        _write_new(building / "manifest.json", _json(manifest))
+        (building / "trials").mkdir()
+        os.rename(building, final)
+        return manifest
+
+    def manifest(self, experiment_id: str) -> ExperimentManifest:
+        return _read_model(self._experiment_dir(experiment_id) / "manifest.json", ExperimentManifest)
+
+    def definition(self, experiment_id: str) -> LoadedDefinition:
+        """Load the stored definition, checking it against its manifest digest."""
+        expected = self.manifest(experiment_id).definition_sha256
+        loaded = load_definition(self._experiment_dir(experiment_id) / "definition.yaml")
+        if loaded.sha256 != expected:
+            raise EvidenceStoreError(f"stored definition does not match its manifest digest: {experiment_id}")
+        return loaded
+
+    # Trials
+
+    def create_trial(self, experiment_id: str, allocation_order: int, *, replaces: uuid.UUID | None = None) -> TrialRecord:
+        """Create a planned trial for one allocation slot, with a new UUID and directory."""
+        loaded = self.definition(experiment_id)
+        slot = next((s for s in loaded.definition.assignment.allocation if s.order == allocation_order), None)
+        if slot is None:
+            raise EvidenceStoreError(f"experiment {experiment_id} has no allocation order {allocation_order}")
+        if replaces is not None:
+            self._check_replacement(experiment_id, replaces, allocation_order)
+        record = TrialRecord(
+            schema_version=SCHEMA_VERSION,
+            trial_id=self._new_id(),
+            experiment_id=experiment_id,
+            definition_sha256=loaded.sha256,
+            stage=loaded.definition.stage,
+            task=slot.task,
+            arm=slot.arm,
+            allocation_order=allocation_order,
+            lineage=Lineage(replaces=replaces),
+            created_at=self._clock(),
+        )
+        directory = self._trial_dir(experiment_id, record.trial_id)
+        try:
+            directory.mkdir()
+        except FileExistsError as err:
+            raise EvidenceStoreError(f"trial directory already exists: {record.trial_id}") from err
+        _write_new(directory / "trial.json", _json(record))
+        self._append(directory / "events.jsonl", StateEvent, kind="state", from_state=None, to_state=TrialState.PLANNED, note=None)
+        return record
+
+    def _check_replacement(self, experiment_id: str, replaces: uuid.UUID, allocation_order: int) -> None:
+        original = self.trial(experiment_id, replaces)
+        if original.allocation_order != allocation_order:
+            raise EvidenceStoreError(f"trial {replaces} has allocation order {original.allocation_order}, not {allocation_order}")
+        state = self.state(experiment_id, replaces)
+        if state is not TrialState.INFRASTRUCTURE_FAILED:
+            raise EvidenceStoreError(f"only an infrastructure-failed trial can be replaced; {replaces} is {state.value}")
+
+    def trial(self, experiment_id: str, trial_id: uuid.UUID) -> TrialRecord:
+        return _read_model(self._trial_dir(experiment_id, trial_id) / "trial.json", TrialRecord)
+
+    def trials(self, experiment_id: str) -> list[TrialRecord]:
+        directory = self._experiment_dir(experiment_id) / "trials"
+        records = [self.trial(experiment_id, _trial_id(p)) for p in sorted(directory.iterdir())]
+        return sorted(records, key=lambda r: (r.created_at, str(r.trial_id)))
+
+    def events(self, experiment_id: str, trial_id: uuid.UUID) -> list[StateEvent]:
+        return _read_log(self._trial_dir(experiment_id, trial_id) / "events.jsonl", StateEvent)
+
+    def state(self, experiment_id: str, trial_id: uuid.UUID) -> TrialState:
+        """The trial's current state, from its event log."""
+        events = self.events(experiment_id, trial_id)
+        if not events or events[0].to_state is not TrialState.PLANNED:
+            raise EvidenceStoreError(f"trial {trial_id} has no planned event")
+        return events[-1].to_state
+
+    def transition(self, experiment_id: str, trial_id: uuid.UUID, to_state: TrialState, *, note: str | None = None) -> StateEvent:
+        """Append a state transition. A terminal state cannot change."""
+        current = self.state(experiment_id, trial_id)
+        if current in TERMINAL_STATES:
+            raise EvidenceStoreError(f"trial {trial_id} is {current.value}, a terminal state, and cannot change")
+        if to_state not in _ALLOWED[current]:
+            raise EvidenceStoreError(f"trial {trial_id} cannot move from {current.value} to {to_state.value}")
+        path = self._trial_dir(experiment_id, trial_id) / "events.jsonl"
+        return self._append(path, StateEvent, kind="state", from_state=current, to_state=to_state, note=note)
+
+    def record_measurement(
+        self,
+        experiment_id: str,
+        trial_id: uuid.UUID,
+        *,
+        name: str,
+        evidence_class: EvidenceClass,
+        value: int | float | str | None,
+        unit: str | None,
+        source: str,
+        unavailable_reason: str | None = None,
+    ) -> MeasurementRecord:
+        """Append a measurement, labelled with its evidence class."""
+        self.trial(experiment_id, trial_id)
+        path = self._trial_dir(experiment_id, trial_id) / "measurements.jsonl"
+        return self._append(
+            path,
+            MeasurementRecord,
+            name=name,
+            evidence_class=evidence_class,
+            value=value,
+            unit=unit,
+            source=source,
+            unavailable_reason=unavailable_reason,
+        )
+
+    def measurements(self, experiment_id: str, trial_id: uuid.UUID) -> list[MeasurementRecord]:
+        path = self._trial_dir(experiment_id, trial_id) / "measurements.jsonl"
+        return _read_log(path, MeasurementRecord) if path.exists() else []
+
+    # Internals
+
+    def _append[R: _Logged](self, path: Path, model: type[R], **fields: object) -> R:
+        seq = len(_read_log(path, model)) + 1 if path.exists() else 1
+        try:
+            record = model.model_validate({"seq": seq, "recorded_at": self._clock(), **fields})
+        except ValidationError as err:
+            raise EvidenceStoreError(f"invalid {model.__name__}: {err}") from err
+        _append_line(path, _serialized(record) + b"\n")
+        return record
+
+    def _experiment_dir(self, experiment_id: str) -> Path:
+        return self.root / "experiments" / experiment_id
+
+    def _trial_dir(self, experiment_id: str, trial_id: uuid.UUID) -> Path:
+        return self._experiment_dir(experiment_id) / "trials" / str(trial_id)
+
+
+def _trial_id(path: Path) -> uuid.UUID:
+    try:
+        return uuid.UUID(path.name)
+    except ValueError as err:
+        raise EvidenceStoreError(f"unexpected entry in a trials directory: {path}") from err
+
+
+def _refuse_git_working_tree(root: Path) -> None:
+    resolved = root.resolve()
+    for directory in (resolved, *resolved.parents):
+        if (directory / ".git").exists():
+            raise EvidenceStoreError(
+                f"refusing a store inside a Git working tree ({directory}); raw evidence stays private, outside any repository"
+            )
+
+
+def _json(record: _Record) -> bytes:
+    return _serialized(record, indent=2) + b"\n"
+
+
+def _serialized(record: _Record, *, indent: int | None = None) -> bytes:
+    """Serialize ``record``, refusing it unless the store's reader reads it back unchanged."""
+    content = record.model_dump_json(indent=indent).encode()
+    try:
+        reread = type(record).model_validate_json(content)
+    except ValidationError as err:
+        raise EvidenceStoreError(f"{type(record).__name__} would not read back as written: {err}") from err
+    if reread != record:
+        raise EvidenceStoreError(f"{type(record).__name__} would not read back as written")
+    return content
+
+
+def _write_new(path: Path, content: bytes) -> None:
+    """Create ``path`` with ``content`` atomically; never replace an existing file."""
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, path)
+        except FileExistsError as err:
+            raise EvidenceStoreError(f"refusing to overwrite existing file: {path}") from err
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _append_line(path: Path, line: bytes) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.write(fd, line)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _read_model[R: _Record](path: Path, model: type[R]) -> R:
+    try:
+        return model.model_validate_json(path.read_bytes())
+    except FileNotFoundError as err:
+        raise EvidenceStoreError(f"not found: {path}") from err
+    except ValidationError as err:
+        raise EvidenceStoreError(f"invalid record {path}: {err}") from err
+
+
+def _read_log[R: _Logged](path: Path, model: type[R]) -> list[R]:
+    try:
+        content = path.read_bytes()
+    except FileNotFoundError as err:
+        raise EvidenceStoreError(f"not found: {path}") from err
+    if content and not content.endswith(b"\n"):
+        raise EvidenceStoreError(f"log ends with a partial line: {path}")
+    records: list[R] = []
+    for number, line in enumerate(content.splitlines(), start=1):
+        try:
+            record = model.model_validate_json(line)
+        except ValidationError as err:
+            raise EvidenceStoreError(f"invalid record at {path}:{number}: {err}") from err
+        if record.seq != number:
+            raise EvidenceStoreError(f"out-of-sequence record at {path}:{number}")
+        records.append(record)
+    return records
+
