@@ -137,7 +137,7 @@ Research questions, specification findings, and decisions are developed publicly
 
 The initial reference experiment is proposed to build on Chirp's full versus progressive skill-loading pilot. The [Issue #8 discovery record](docs/discovery/issue-008-chirp-skill-loading-pilot.md) verifies access to the original archive and its included checksum manifest, inventories the reported evidence, and documents limitations. No pilot or replay was rerun; archived outcomes are not fresh measurements. Trial counts and sample sizes remain research design decisions.
 
-ThingAmaJig has no dependency on Builder Garage. Experiments must preserve Builder Garage's verification history and remain isolated from its testbed's main and staging branches. The scaffold does not implement strategies or configure release automation. The repository uses `main` as its only permanent integration branch; release policy remains deferred.
+ThingAmaJig has no runtime or architectural dependency on Builder Garage. Its engineering workflows use Builder Garage project configuration (`.garage/config.yaml`), adopted under [Issue #33](https://github.com/bdonaldharris/ThingAmaJig/issues/33). Experiments must preserve Builder Garage's verification history and remain isolated from its testbed's main and staging branches. The scaffold does not implement strategies or configure release automation. The repository uses `main` as its only permanent integration branch; release policy remains deferred.
 
 Provisional phases are research/specification foundation, minimal executable harness, skill-loading experiments, orchestration experiments, and automation experiments. The MVP will be derived from the first reference experiment and foundational decisions.
 
