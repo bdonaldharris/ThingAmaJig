@@ -47,7 +47,7 @@ The [maintainer-approved](https://github.com/bdonaldharris/ThingAmaJig/issues/22
 5. After review and applicable checks, a human maintainer records acceptance on the pull request before merge: `Accepted for merge: <full commit SHA>; review: <link>; limitations: <summary or none>`. Acceptance applies only to that revision; changes require re-review of affected material and acceptance of the resulting revision.
 6. Satisfy GitHub-required approvals and other applicable requirements. The acceptance record does not bypass either; if they cannot be satisfied, stop and seek an authorized resolution.
 
-For a sole-maintainer contribution, the independent engineering review must still come from someone other than the implementer. The maintainer records acceptance separately using the same revision-specific format; this record does not replace any GitHub-required approval. Scaffold acceptance and authorization to run `garage init` are separate gates; `garage init` requires its own explicit authorization after scaffold acceptance.
+For a sole-maintainer contribution, the independent engineering review must still come from someone other than the implementer. The maintainer records acceptance separately using the same revision-specific format; this record does not replace any GitHub-required approval. Scaffold acceptance and Builder Garage adoption were separate gates; the adoption checkpoint is recorded under [Issue #33](https://github.com/bdonaldharris/ThingAmaJig/issues/33).
 
 ## Proportional participation
 
@@ -57,7 +57,7 @@ Independent experimentation and reporting do not require advance maintainer auth
 
 ## Branching and releases
 
-`main` is the only permanent integration branch. Work on open issues uses issue-specific branches and pull requests targeting `main`; no permanent `staging` branch is required. This decision does not establish a release process, release automation, or branch protection policy. Builder Garage remains a separately authorized engineering checkpoint after scaffold review and acceptance, not a runtime dependency.
+`main` is the only permanent integration branch. Work on open issues uses issue-specific branches and pull requests targeting `main`; no permanent `staging` branch is required. This decision does not establish a release process, release automation, or branch protection policy. Builder Garage, adopted as a separately authorized engineering checkpoint after scaffold acceptance ([Issue #33](https://github.com/bdonaldharris/ThingAmaJig/issues/33)), governs engineering workflows; it is not a runtime dependency.
 
 ## Conduct, security, and licensing
 
