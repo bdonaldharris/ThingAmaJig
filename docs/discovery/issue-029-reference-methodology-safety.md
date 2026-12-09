@@ -1,7 +1,7 @@
 # Discovery: Issue #29 — Reference Skill-Loading Experiment Methodology and Safety
 
 - Governing issue: [Issue #29: Define and Accept the Reference Skill-Loading Experiment Methodology and Safety Requirements](https://github.com/bdonaldharris/ThingAmaJig/issues/29)
-- Status: **In maintainer decision.** The maintainer decided D1–D12 ([decision record](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566119526)) the D6 margin values with D14–D16 ([second decision record](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566376372)), and the role of consumption ([D1 refinement](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566607267)) on 2026-12-09. The following are still pending:
+- Status: **In maintainer decision.** The maintainer decided D1–D12 ([decision record](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566119526)), the D6 margin values with D14–D16 ([second decision record](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566376372)), and the role of consumption ([D1 refinement](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566607267)) on 2026-12-09. The following are still pending:
   - the Stage B isolation level (D17), decided after Stage A;
   - acceptance of this record (D13), after research review.
 
@@ -62,7 +62,7 @@ The ten items below follow Issue #29's "Intended result".
   - cumulative guidance *delivered*, in bytes, as a direct observation under harness-mediated delivery;
   - provider-reported token usage, only if the runtime exposes it.
 
-  A progressive arm can never receive more guidance bytes than full loading, because each module is delivered at most once, so the byte comparison is largely fixed by design. Tokens are the informative measure, if available.
+  Delivered bytes are computed from the logged deliveries (R2), including the module index offered to arms B and C. They are not bounded by full loading's total: a progressive trial that receives every module receives the full text plus the index, and the methodology does not limit how often a module is delivered. Tokens, where reported, are the more informative measure of model consumption ([correction decision](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566889671)).
 
 **Hypotheses:**
 - **H1 (confirmatory, P1 and P2):** each progressive arm is non-inferior to full loading in full-quality-pass proportion, under both margins (item 6).
@@ -408,7 +408,7 @@ These are input for [#30](https://github.com/bdonaldharris/ThingAmaJig/issues/30
 
 ## Sources and provenance
 
-- [Issue #29](https://github.com/bdonaldharris/ThingAmaJig/issues/29), its [maintainer authorization](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7559489367) and the decision records for [D1–D12](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566119526) for [the D6 margins and D14–D16](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566376372), and for [the D1 refinement on consumption](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566607267), read 2026-12-09.
+- [Issue #29](https://github.com/bdonaldharris/ThingAmaJig/issues/29), its [maintainer authorization](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7559489367) and the decision records for [D1–D12](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566119526), for [the D6 margins and D14–D16](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566376372), for [the D1 refinement on consumption](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566607267), and for [the delivered-bytes correction](https://github.com/bdonaldharris/ThingAmaJig/issues/29#issuecomment-7566889671), read 2026-12-09.
 - Discovery records for Issues [#2](issue-002-purpose-scope-principles.md), [#3](issue-003-experiment-trial-lifecycle.md), [#4](issue-004-experiment-definitions-data-contracts.md), [#5](issue-005-agent-execution-instrumentation.md), [#6](issue-006-evaluation-evidence-reproducibility.md), [#7](issue-007-user-interfaces-research-workbench.md), [#8](issue-008-chirp-skill-loading-pilot.md) and [#9](issue-009-mvp-scope-implementation-roadmap.md), at `main` `73e64ae`. Their governing issues have no recorded decisions (checked 2026-12-09).
 - [Pilot source index](../research/pilot-001-sources.md) and the [Issue #8 record](issue-008-chirp-skill-loading-pilot.md) for all pilot facts. The [original archive](https://github.com/user-attachments/files/35774917/builder-garage-research-pilot.zip) was not re-read.
 - Builder Garage `skills/application-implementation-workflow`: 67,535 bytes at [`1e93bc7`](https://github.com/bdonaldharris/builder-garage/commit/1e93bc7a678e6020149a4746c7eb8229989809f1); 98,819 bytes with an added `references/` directory on `main` at `4bb18c1` (2026-12-08). Read through the GitHub contents API on 2026-12-09.
