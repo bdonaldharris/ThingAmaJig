@@ -11,16 +11,32 @@ are only appended to. Layout::
     <root>/experiments/<experiment_id>/trials/<uuid>/trial.json
     <root>/experiments/<experiment_id>/trials/<uuid>/events.jsonl
     <root>/experiments/<experiment_id>/trials/<uuid>/measurements.jsonl
+    <root>/experiments/<experiment_id>/trials/<uuid>/deliveries.jsonl     (#41)
+    <root>/experiments/<experiment_id>/trials/<uuid>/runtime.jsonl        (#41)
+    <root>/experiments/<experiment_id>/trials/<uuid>/transcript.jsonl     (#41)
+    <root>/experiments/<experiment_id>/trials/<uuid>/output/output.json    (#41)
+    <root>/experiments/<experiment_id>/trials/<uuid>/output/workspace.tar  (#41)
+    <root>/experiments/<experiment_id>/trials/<uuid>/output/patch.diff     (#41)
+    <root>/runs/<uuid>/plan.yaml                                          (#41)
+    <root>/runs/<uuid>/run.json                                           (#41)
+    <root>/runs/<uuid>/events.jsonl                                       (#41)
+    <root>/run.lock                                                       (#41)
 
 Trials are recorded one at a time by a single owner; concurrent writers are not
-supported.
+supported. A runner holds the exclusive run lock while it runs (#41 R41-3).
+
+The #41 records are additive: every schema version 1 record Slice A wrote stays
+valid and readable.
 """
 
 from __future__ import annotations
 
+import fcntl
+import hashlib
 import os
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -33,17 +49,26 @@ from thingamajig.materials import verify_materials
 
 __all__ = [
     "TERMINAL_STATES",
+    "DeliveryEvent",
     "EvidenceClass",
     "EvidenceStore",
     "EvidenceStoreError",
     "ExperimentManifest",
+    "IsolationRecord",
     "MeasurementRecord",
+    "OutputRecord",
+    "RequestOutcome",
+    "RunEvent",
+    "RunRecord",
+    "RuntimeEvent",
     "StateEvent",
     "TrialRecord",
     "TrialState",
 ]
 
 Text = Annotated[str, StringConstraints(min_length=1)]
+Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+DetailValue = str | int | float | bool | None | list[str]
 Clock = Callable[[], datetime]
 IdFactory = Callable[[], uuid.UUID]
 
@@ -176,6 +201,115 @@ class MeasurementRecord(_Logged):
         return self
 
 
+class RequestOutcome(StrEnum):
+    """How the runner answered one delivery-channel request (#41 R41-10)."""
+
+    ACCEPTED = "accepted"
+    REPEATED = "repeated"
+    REJECTED = "rejected"
+    MALFORMED = "malformed"
+
+
+class DeliveryEvent(_Logged):
+    """One entry in a trial's delivery log, which is the direct observation of guidance delivery (#29 C3).
+
+    - ``request``: a request reached the runner's socket, with how it was answered. A request is untrusted.
+    - ``delivery``: the runner served one guidance material: written to the agent's prompt (``trigger`` is
+      ``initial``) or to the delivery socket in answer to request ``request``.
+    - ``confirmation``: the runtime's own output showed the served content reaching the agent.
+
+    Delivered-byte totals are the sum of ``delivery`` events' ``bytes``; they are never stored separately.
+    """
+
+    kind: Literal["request", "delivery", "confirmation"]
+    request: Annotated[int, Field(ge=1)] | None
+    tool: str | None
+    outcome: RequestOutcome | None
+    reason: str | None
+    peer_uid: int | None
+    trigger: str | None
+    material: str | None
+    sha256: Sha256 | None
+    bytes: Annotated[int, Field(ge=0)] | None
+    source: str | None
+
+    @model_validator(mode="after")
+    def _fields_match_kind(self) -> DeliveryEvent:
+        if self.kind == "request":
+            if self.outcome is None or self.request is None:
+                raise ValueError("a request event needs a request number and an outcome")
+            if any(v is not None for v in (self.trigger, self.material, self.sha256, self.bytes)):
+                raise ValueError("a request event carries no delivered content")
+        else:
+            if self.material is None or self.sha256 is None or self.bytes is None:
+                raise ValueError(f"a {self.kind} event needs a material, its sha256 and its size")
+            if self.outcome is not None:
+                raise ValueError(f"a {self.kind} event has no request outcome")
+            if self.kind == "delivery" and self.trigger is None:
+                raise ValueError("a delivery event needs a trigger")
+            if self.kind == "confirmation" and self.source is None:
+                raise ValueError("a confirmation event needs its source")
+        return self
+
+
+class RuntimeEvent(_Logged):
+    """Something the runner did or observed during a trial: preflight, launch, stop, cleanup (#41)."""
+
+    kind: Text
+    detail: dict[Text, DetailValue]
+
+
+class IsolationRecord(_Record):
+    """The isolation mechanism a run used, and its limits (#29 D10; #41 R41-7). Never called a sandbox."""
+
+    mechanism: Literal["I-2"]
+    description: Text
+    os_user: Text
+    platform: Text
+    limits: Annotated[list[Text], Field(min_length=1)]
+
+
+class OutputRecord(_Record):
+    """A trial's captured output (#29 item 5, C5, item 9). Written once, after its files are verified."""
+
+    schema_version: Literal[1]
+    trial_id: uuid.UUID
+    evidence_class: Literal[EvidenceClass.DIRECT_OBSERVATION]
+    source: Text
+    baseline_fixture_sha256: Sha256
+    snapshot_sha256: Sha256
+    snapshot_bytes: Annotated[int, Field(ge=0)]
+    patch_sha256: Sha256
+    patch_bytes: Annotated[int, Field(ge=0)]
+    added: list[Text]
+    modified: list[Text]
+    deleted: list[Text]
+    captured_at: AwareDatetime
+
+
+class RunRecord(_Record):
+    """One run of an authorized plan. Written once; never changed."""
+
+    schema_version: Literal[1]
+    run_id: uuid.UUID
+    experiment_id: Text
+    plan_id: Text
+    plan_sha256: Sha256
+    authorization: Text
+    authorization_basis: Literal["operator-assertion"]
+    isolation: IsolationRecord
+    adapter: dict[Text, DetailValue]
+    created_at: AwareDatetime
+
+
+class RunEvent(_Logged):
+    """One event of a run: gates, dispatches, escalations and the final summary."""
+
+    kind: Text
+    trial_id: uuid.UUID | None
+    detail: dict[Text, DetailValue]
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -254,6 +388,15 @@ class EvidenceStore:
             raise EvidenceStoreError(f"stored definition does not match its manifest digest: {experiment_id}")
         return loaded
 
+    def material(self, experiment_id: str, sha256: str) -> bytes:
+        """A stored material's exact bytes, checked against the digest it is stored under."""
+        if len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256):
+            raise EvidenceStoreError(f"not a SHA-256 digest: {sha256!r}")
+        content = _read_bytes(self._experiment_dir(experiment_id) / "materials" / sha256)
+        if hashlib.sha256(content).hexdigest() != sha256:
+            raise EvidenceStoreError(f"stored material does not match its digest: {sha256}")
+        return content
+
     # Trials
 
     def create_trial(self, experiment_id: str, allocation_order: int, *, replaces: uuid.UUID | None = None) -> TrialRecord:
@@ -328,7 +471,7 @@ class EvidenceStore:
         *,
         name: str,
         evidence_class: EvidenceClass,
-        value: int | float | str | None,
+        value: float | str | None,
         unit: str | None,
         source: str,
         unavailable_reason: str | None = None,
@@ -350,6 +493,138 @@ class EvidenceStore:
     def measurements(self, experiment_id: str, trial_id: uuid.UUID) -> list[MeasurementRecord]:
         path = self._trial_dir(experiment_id, trial_id) / "measurements.jsonl"
         return _read_log(path, MeasurementRecord) if path.exists() else []
+
+    # Delivery and runtime evidence (#41)
+
+    def record_delivery(self, experiment_id: str, trial_id: uuid.UUID, **fields: object) -> DeliveryEvent:
+        """Append one delivery-log entry. Unset fields are recorded as null."""
+        self.trial(experiment_id, trial_id)
+        values: dict[str, object] = {name: None for name in DeliveryEvent.model_fields if name not in ("seq", "recorded_at")}
+        values.update(fields)
+        return self._append(self._trial_dir(experiment_id, trial_id) / "deliveries.jsonl", DeliveryEvent, **values)
+
+    def deliveries(self, experiment_id: str, trial_id: uuid.UUID) -> list[DeliveryEvent]:
+        path = self._trial_dir(experiment_id, trial_id) / "deliveries.jsonl"
+        return _read_log(path, DeliveryEvent) if path.exists() else []
+
+    def delivered_bytes(self, experiment_id: str, trial_id: uuid.UUID) -> int:
+        """The trial's delivered-byte total: the sum of its logged deliveries, derived each time it is asked."""
+        return sum(e.bytes or 0 for e in self.deliveries(experiment_id, trial_id) if e.kind == "delivery")
+
+    def record_runtime_event(
+        self, experiment_id: str, trial_id: uuid.UUID, kind: str, detail: dict[str, DetailValue] | None = None
+    ) -> RuntimeEvent:
+        self.trial(experiment_id, trial_id)
+        path = self._trial_dir(experiment_id, trial_id) / "runtime.jsonl"
+        return self._append(path, RuntimeEvent, kind=kind, detail=detail or {})
+
+    def runtime_events(self, experiment_id: str, trial_id: uuid.UUID) -> list[RuntimeEvent]:
+        path = self._trial_dir(experiment_id, trial_id) / "runtime.jsonl"
+        return _read_log(path, RuntimeEvent) if path.exists() else []
+
+    def append_transcript(self, experiment_id: str, trial_id: uuid.UUID, line: bytes) -> None:
+        """Append one line of the runtime's raw output, kept privately in the store."""
+        self.trial(experiment_id, trial_id)
+        _append_line(self._trial_dir(experiment_id, trial_id) / "transcript.jsonl", line.rstrip(b"\n") + b"\n")
+
+    def transcript(self, experiment_id: str, trial_id: uuid.UUID) -> bytes:
+        path = self._trial_dir(experiment_id, trial_id) / "transcript.jsonl"
+        return path.read_bytes() if path.exists() else b""
+
+    # Trial output (#41)
+
+    def record_output(self, record: OutputRecord, *, experiment_id: str, snapshot: bytes, patch: bytes) -> OutputRecord:
+        """Store a trial's workspace snapshot and patch write-once, then read both back and verify them.
+
+        Only a verified output may let the runner delete the workspace (#29 item 9: capture, verify, then delete).
+        """
+        self.trial(experiment_id, record.trial_id)
+        if (hashlib.sha256(snapshot).hexdigest(), len(snapshot)) != (record.snapshot_sha256, record.snapshot_bytes):
+            raise EvidenceStoreError("the workspace snapshot does not match its output record")
+        if (hashlib.sha256(patch).hexdigest(), len(patch)) != (record.patch_sha256, record.patch_bytes):
+            raise EvidenceStoreError("the patch does not match its output record")
+        directory = self._trial_dir(experiment_id, record.trial_id) / "output"
+        try:
+            directory.mkdir()
+        except FileExistsError as err:
+            raise EvidenceStoreError(f"trial output already recorded: {record.trial_id}") from err
+        _write_new(directory / "workspace.tar", snapshot)
+        _write_new(directory / "patch.diff", patch)
+        _write_new(directory / "output.json", _json(record))
+        stored = self.output(experiment_id, record.trial_id)
+        if stored != record:
+            raise EvidenceStoreError(f"trial output did not verify after writing: {record.trial_id}")
+        return stored
+
+    def output(self, experiment_id: str, trial_id: uuid.UUID) -> OutputRecord | None:
+        """The trial's output record, with its snapshot and patch checked against it; None if none was captured."""
+        directory = self._trial_dir(experiment_id, trial_id) / "output"
+        if not (directory / "output.json").exists():
+            return None
+        record = _read_model(directory / "output.json", OutputRecord)
+        for name, digest in (("workspace.tar", record.snapshot_sha256), ("patch.diff", record.patch_sha256)):
+            if hashlib.sha256(_read_bytes(directory / name)).hexdigest() != digest:
+                raise EvidenceStoreError(f"stored trial output does not match its record: {name}")
+        return record
+
+    def output_file(self, experiment_id: str, trial_id: uuid.UUID, name: Literal["workspace.tar", "patch.diff"]) -> bytes:
+        """The exact bytes of a verified output file."""
+        if self.output(experiment_id, trial_id) is None:
+            raise EvidenceStoreError(f"no output was captured for trial {trial_id}")
+        return _read_bytes(self._trial_dir(experiment_id, trial_id) / "output" / name)
+
+    # Runs (#41)
+
+    @contextmanager
+    def run_lock(self) -> Iterator[None]:
+        """Hold the store's exclusive run lock, or refuse at once if another owner holds it (R41-3)."""
+        fd = os.open(self.root / "run.lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as err:
+                raise EvidenceStoreError("another run owner holds this store's run lock") from err
+            yield
+        finally:
+            os.close(fd)
+
+    def create_run(self, record: RunRecord, plan_raw: bytes) -> RunRecord:
+        """Record a run and the exact bytes of its plan, write-once."""
+        directory = self.root / "runs" / str(record.run_id)
+        directory.parent.mkdir(exist_ok=True)
+        try:
+            directory.mkdir()
+        except FileExistsError as err:
+            raise EvidenceStoreError(f"run already recorded: {record.run_id}") from err
+        _write_new(directory / "plan.yaml", plan_raw)
+        _write_new(directory / "run.json", _json(record))
+        return record
+
+    def run(self, run_id: uuid.UUID) -> RunRecord:
+        return _read_model(self.root / "runs" / str(run_id) / "run.json", RunRecord)
+
+    def runs(self) -> list[RunRecord]:
+        directory = self.root / "runs"
+        if not directory.exists():
+            return []
+        return sorted((self.run(uuid.UUID(p.name)) for p in directory.iterdir()), key=lambda r: (r.created_at, str(r.run_id)))
+
+    def record_run_event(
+        self, run_id: uuid.UUID, kind: str, *, trial_id: uuid.UUID | None = None, detail: dict[str, DetailValue] | None = None
+    ) -> RunEvent:
+        self.run(run_id)
+        path = self.root / "runs" / str(run_id) / "events.jsonl"
+        return self._append(path, RunEvent, kind=kind, trial_id=trial_id, detail=detail or {})
+
+    def run_events(self, run_id: uuid.UUID) -> list[RunEvent]:
+        path = self.root / "runs" / str(run_id) / "events.jsonl"
+        return _read_log(path, RunEvent) if path.exists() else []
+
+    def new_id(self) -> uuid.UUID:
+        return self._new_id()
+
+    def now(self) -> datetime:
+        return self._clock()
 
     # Internals
 
@@ -425,6 +700,13 @@ def _append_line(path: Path, line: bytes) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def _read_bytes(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError as err:
+        raise EvidenceStoreError(f"not found: {path}") from err
 
 
 def _read_model[R: _Record](path: Path, model: type[R]) -> R:

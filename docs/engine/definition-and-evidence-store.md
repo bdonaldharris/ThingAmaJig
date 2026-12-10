@@ -167,6 +167,8 @@ The store lives at an explicit directory, passed to every operation ([R30-3](htt
 <store>/experiments/<experiment_id>/trials/<uuid>/measurements.jsonl
 ```
 
+Slice B ([#41](https://github.com/bdonaldharris/ThingAmaJig/issues/41)) adds records without changing these: each trial's `deliveries.jsonl`, `runtime.jsonl` and `transcript.jsonl`, and its captured `output/`; each run's `runs/<uuid>/` directory; and the store's `run.lock`. They are described in [the runner document](runner-and-isolation.md).
+
 ### Write-once rules
 
 - `record_experiment` validates the definition and every material before writing anything. It builds the experiment directory under a temporary name, then renames it into place. Recording an experiment that already exists is refused.
@@ -206,4 +208,4 @@ A reviewer can follow one trial in five steps:
 4. `events.jsonl` gives every state, with timestamps.
 5. `measurements.jsonl` gives each value with its evidence class and source.
 
-Gaps are explicit. A measurement that could not be observed is recorded as `unavailable`, with a reason. Evaluation evidence is not recorded until Slice C, and delivery evidence until Slice B.
+Gaps are explicit. A measurement that could not be observed is recorded as `unavailable`, with a reason. Evaluation evidence is not recorded until Slice C. Delivery evidence, from Slice B, is in each trial's `deliveries.jsonl` ([the runner document](runner-and-isolation.md)).
