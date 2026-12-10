@@ -14,6 +14,9 @@ are only appended to. Layout::
     <root>/experiments/<experiment_id>/trials/<uuid>/deliveries.jsonl     (#41)
     <root>/experiments/<experiment_id>/trials/<uuid>/runtime.jsonl        (#41)
     <root>/experiments/<experiment_id>/trials/<uuid>/transcript.jsonl     (#41)
+    <root>/experiments/<experiment_id>/trials/<uuid>/output/output.json    (#41)
+    <root>/experiments/<experiment_id>/trials/<uuid>/output/workspace.tar  (#41)
+    <root>/experiments/<experiment_id>/trials/<uuid>/output/patch.diff     (#41)
     <root>/runs/<uuid>/plan.yaml                                          (#41)
     <root>/runs/<uuid>/run.json                                           (#41)
     <root>/runs/<uuid>/events.jsonl                                       (#41)
@@ -53,6 +56,7 @@ __all__ = [
     "ExperimentManifest",
     "IsolationRecord",
     "MeasurementRecord",
+    "OutputRecord",
     "RequestOutcome",
     "RunEvent",
     "RunRecord",
@@ -263,6 +267,24 @@ class IsolationRecord(_Record):
     os_user: Text
     platform: Text
     limits: Annotated[list[Text], Field(min_length=1)]
+
+
+class OutputRecord(_Record):
+    """A trial's captured output (#29 item 5, C5, item 9). Written once, after its files are verified."""
+
+    schema_version: Literal[1]
+    trial_id: uuid.UUID
+    evidence_class: Literal[EvidenceClass.DIRECT_OBSERVATION]
+    source: Text
+    baseline_fixture_sha256: Sha256
+    snapshot_sha256: Sha256
+    snapshot_bytes: Annotated[int, Field(ge=0)]
+    patch_sha256: Sha256
+    patch_bytes: Annotated[int, Field(ge=0)]
+    added: list[Text]
+    modified: list[Text]
+    deleted: list[Text]
+    captured_at: AwareDatetime
 
 
 class RunRecord(_Record):
@@ -508,6 +530,48 @@ class EvidenceStore:
     def transcript(self, experiment_id: str, trial_id: uuid.UUID) -> bytes:
         path = self._trial_dir(experiment_id, trial_id) / "transcript.jsonl"
         return path.read_bytes() if path.exists() else b""
+
+    # Trial output (#41)
+
+    def record_output(self, record: OutputRecord, *, experiment_id: str, snapshot: bytes, patch: bytes) -> OutputRecord:
+        """Store a trial's workspace snapshot and patch write-once, then read both back and verify them.
+
+        Only a verified output may let the runner delete the workspace (#29 item 9: capture, verify, then delete).
+        """
+        self.trial(experiment_id, record.trial_id)
+        if (hashlib.sha256(snapshot).hexdigest(), len(snapshot)) != (record.snapshot_sha256, record.snapshot_bytes):
+            raise EvidenceStoreError("the workspace snapshot does not match its output record")
+        if (hashlib.sha256(patch).hexdigest(), len(patch)) != (record.patch_sha256, record.patch_bytes):
+            raise EvidenceStoreError("the patch does not match its output record")
+        directory = self._trial_dir(experiment_id, record.trial_id) / "output"
+        try:
+            directory.mkdir()
+        except FileExistsError as err:
+            raise EvidenceStoreError(f"trial output already recorded: {record.trial_id}") from err
+        _write_new(directory / "workspace.tar", snapshot)
+        _write_new(directory / "patch.diff", patch)
+        _write_new(directory / "output.json", _json(record))
+        stored = self.output(experiment_id, record.trial_id)
+        if stored != record:
+            raise EvidenceStoreError(f"trial output did not verify after writing: {record.trial_id}")
+        return stored
+
+    def output(self, experiment_id: str, trial_id: uuid.UUID) -> OutputRecord | None:
+        """The trial's output record, with its snapshot and patch checked against it; None if none was captured."""
+        directory = self._trial_dir(experiment_id, trial_id) / "output"
+        if not (directory / "output.json").exists():
+            return None
+        record = _read_model(directory / "output.json", OutputRecord)
+        for name, digest in (("workspace.tar", record.snapshot_sha256), ("patch.diff", record.patch_sha256)):
+            if hashlib.sha256(_read_bytes(directory / name)).hexdigest() != digest:
+                raise EvidenceStoreError(f"stored trial output does not match its record: {name}")
+        return record
+
+    def output_file(self, experiment_id: str, trial_id: uuid.UUID, name: Literal["workspace.tar", "patch.diff"]) -> bytes:
+        """The exact bytes of a verified output file."""
+        if self.output(experiment_id, trial_id) is None:
+            raise EvidenceStoreError(f"no output was captured for trial {trial_id}")
+        return _read_bytes(self._trial_dir(experiment_id, trial_id) / "output" / name)
 
     # Runs (#41)
 

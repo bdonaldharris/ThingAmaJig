@@ -66,6 +66,7 @@ class FakeLauncher:
         self.argvs: list[list[str]] = []
         self.scenario: dict[str, Any] = {}
         self.pidfile = base / "pids"
+        self.export_error: str | None = None
 
     def probe(self, paths: Sequence[Path]) -> ProbeReport:
         if self.probe_error:
@@ -97,6 +98,13 @@ class FakeLauncher:
         argv = [sys.executable, "-I", str(executable), str(scenario), str(workspace), *args]
         self.argvs.append(argv)
         return argv
+
+    def export(self, workspace: Path) -> bytes:
+        if self.export_error:
+            raise IsolationError(self.export_error)
+        buffer = io.BytesIO()
+        agent_launcher.export(workspace, buffer)
+        return buffer.getvalue()
 
     def clean(self, workspace: Path) -> None:
         agent_launcher.clean(workspace)
@@ -323,7 +331,7 @@ def test_arm_a_has_no_delivery_channel(harness: Harness) -> None:
 
 
 def test_api_key_never_reaches_argv_records_or_logs(harness: Harness) -> None:
-    harness.launcher.scenario = {"leak": True, "calls": [["get_module", {"id": "plan"}]]}
+    harness.launcher.scenario = {"leak": True, "calls": [["get_module", {"id": "plan"}]], "write_files": {"key.txt": f"key={SENTINEL}\n"}}
     summary = harness.run(orders=(1,))
     assert summary.status == "completed"
     assert all(SENTINEL not in a for argv in harness.launcher.argvs for a in argv)
@@ -382,6 +390,111 @@ def test_each_contamination_signal_refuses_the_session(harness: Harness, init: d
     harness.launcher.scenario = {"init": init}
     assert harness.run(orders=(1,)).status == "halted"
     assert harness.states()[1] == [TrialState.INFRASTRUCTURE_FAILED]
+
+
+# Trial output (#29 item 5, C5, item 9)
+
+EDITS = {"write_files": {"app.py": "print('changed')\n", "src/new.py": "x = 1\n"}}
+
+
+def captured(harness: Harness, order: int = 1):  # type: ignore[no-untyped-def]
+    trial = harness.trial(order)
+    record = harness.store.output(trial.experiment_id, trial.trial_id)
+    assert record is not None
+    patch = harness.store.output_file(trial.experiment_id, trial.trial_id, "patch.diff").decode()
+    snapshot = harness.store.output_file(trial.experiment_id, trial.trial_id, "workspace.tar")
+    with tarfile.open(fileobj=io.BytesIO(snapshot)) as tar:
+        files = {m.name: tar.extractfile(m).read() for m in tar if m.isfile()}  # type: ignore[union-attr]
+    kinds = [e.kind for e in harness.store.runtime_events(trial.experiment_id, trial.trial_id)]
+    return trial, record, patch, files, kinds
+
+
+@pytest.mark.parametrize(
+    ("scenario", "state", "cancel_after"),
+    [
+        pytest.param(EDITS, TrialState.COMPLETED, None, id="completed"),
+        pytest.param({**EDITS, "exit": 3}, TrialState.FAILED, None, id="failed"),
+        pytest.param({**EDITS, "sleep": 30}, TrialState.CANCELLED, 20, id="cancelled"),
+    ],
+)
+def test_the_output_is_captured_and_verified_before_the_workspace_is_deleted(
+    harness: Harness, scenario: dict[str, Any], state: TrialState, cancel_after: int | None
+) -> None:
+    harness.launcher.scenario = scenario
+    harness.cancel_after = cancel_after
+    harness.run(orders=(1,))
+    trial, record, patch, files, kinds = captured(harness)
+    assert harness.states()[1] == [state]
+    assert record.added == ["src/new.py"] and record.modified == ["app.py"] and record.deleted == []
+    assert record.evidence_class == "direct_observation"
+    assert record.baseline_fixture_sha256 == hashlib.sha256(fixture_tar()).hexdigest()
+    assert "-print('baseline')\n+print('changed')" in patch and "+++ b/src/new.py" in patch
+    assert files["app.py"] == b"print('changed')\n" and files["src/new.py"] == b"x = 1\n"
+    assert kinds.index("output_captured") < kinds.index("workspace_cleaned")
+    assert not (harness.launcher.workspaces / str(trial.trial_id)).exists()
+    changed = [m for m in harness.store.measurements(trial.experiment_id, trial.trial_id) if m.name == "output_changed_paths"]
+    assert changed[0].value == 2 and changed[0].evidence_class is EvidenceClass.DIRECT_OBSERVATION
+
+
+def test_a_key_written_into_the_workspace_is_masked_in_the_output(harness: Harness) -> None:
+    harness.launcher.scenario = {"write_files": {"key.txt": f"key={SENTINEL}\n"}}
+    harness.run(orders=(1,))
+    _, record, patch, files, kinds = captured(harness)
+    masked = b"key=" + b"*" * len(SENTINEL) + b"\n"
+    assert files["key.txt"] == masked and record.added == ["key.txt"]
+    assert SENTINEL not in patch and "output_key_masked" in kinds
+
+
+def test_a_deleted_file_is_part_of_the_output(harness: Harness) -> None:
+    harness.launcher.scenario = {"delete_files": ["app.py"]}
+    harness.run(orders=(1,))
+    _, record, patch, files, _ = captured(harness)
+    assert record.deleted == ["app.py"] and record.added == [] and "app.py" not in files
+    assert "--- a/app.py\n+++ /dev/null" in patch
+
+
+def test_an_unchanged_workspace_records_an_empty_output(harness: Harness) -> None:
+    harness.run(orders=(1,))
+    _, record, patch, files, _ = captured(harness)
+    assert (record.added, record.modified, record.deleted, patch) == ([], [], [], "")
+    assert files == {"app.py": b"print('baseline')\n"}
+
+
+def test_an_output_that_cannot_be_captured_is_retained_and_halts_the_run(harness: Harness) -> None:
+    harness.launcher.scenario = EDITS
+    harness.launcher.export_error = "simulated export failure"
+    summary = harness.run(orders=(1, 2))
+    trial = harness.trial(1)
+    assert summary.status == "halted" and "could not be captured" in (summary.reason or "")
+    assert harness.states() == {1: [TrialState.COMPLETED], 2: [TrialState.PLANNED]}
+    assert harness.store.output(trial.experiment_id, trial.trial_id) is None
+    workspace = harness.launcher.workspaces / str(trial.trial_id)
+    assert (workspace / "src" / "new.py").exists() and (workspace.stat().st_mode & 0o777) == 0o700
+    kinds = [e.kind for e in harness.store.runtime_events(trial.experiment_id, trial.trial_id)]
+    assert "output_capture_failed" in kinds and "workspace_cleaned" not in kinds and "workspace_quarantined" in kinds
+    assert [e.detail["when"] for e in harness.store.run_events(summary.run_id) if e.kind == "protected_check"] == ["before", "after"]
+
+
+def test_an_unconfirmed_stop_retains_the_output_without_capturing_it(harness: Harness) -> None:
+    harness.launcher.scenario = {**EDITS, "sleep": 30, "ignore_term": True}
+    harness.launcher.kill_works = False
+    harness.processes.forced = [99999]
+    harness.cancel_after = 20
+    harness.run(orders=(1,))
+    os.killpg(int(harness.launcher.pidfile.read_text().split()[0]), signal.SIGKILL)
+    trial = harness.trial(1)
+    assert harness.store.output(trial.experiment_id, trial.trial_id) is None
+    assert (harness.launcher.workspaces / str(trial.trial_id) / "src" / "new.py").exists()
+    kinds = [e.kind for e in harness.store.runtime_events(trial.experiment_id, trial.trial_id)]
+    assert "output_retained" in kinds and "workspace_quarantined" in kinds
+
+
+def test_no_output_is_captured_when_the_agent_never_started(harness: Harness) -> None:
+    harness.launcher.prepare_failures = 1
+    harness.run(orders=(1,))
+    original = harness.trial(1, 0)
+    assert harness.store.output(original.experiment_id, original.trial_id) is None
+    assert harness.store.output(original.experiment_id, harness.trial(1, 1).trial_id) is not None
 
 
 def test_two_trials_get_distinct_workspaces_and_the_first_is_gone(harness: Harness) -> None:

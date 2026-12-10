@@ -73,7 +73,7 @@ A plan is YAML, validated like a definition: safe loading that refuses repeated 
 4. **I-2 preflight.** The launcher's `probe` runs as the I-2 user. It must report:
    - the configured user, with no root identity or group;
    - an environment with no credential-like variables;
-   - no read or write access to the store, the plan file, or the configured protected paths;
+   - no read or write access to the store, the plan file, or the configured protected paths. Each must exist, which the runner checks from the operator's side: a path behind a directory the I-2 user cannot search looks absent to the I-2 user, and counts as denied. A path the operator cannot find is refused as missing;
    - no write access to the workspaces root or the runtime root.
 5. **Trusted files.** The launcher, the relay, the relay's Python and the agent executable must not be modifiable by the I-2 user anywhere along their paths. The launcher and the relay must also match the engine's packaged copies byte for byte.
 6. **Protected history.** Every protected ref and archive must have its expected value.
@@ -88,7 +88,7 @@ A failed gate records `run_refused`, and no trial starts.
 4. **Delivery channel.** A runtime directory holds the MCP configuration and, for arms B and C, the delivery socket.
 5. **Launch.** The agent starts through the launcher as the I-2 user. The launch header carries the API key, followed by the prompt: the arm's initial guidance, then the frozen task.
 6. **Supervision.** The runtime's output is kept, redacted, in `transcript.jsonl`. The init event is checked (the session preflight). Tool results confirm deliveries. The time budget and cancellation are watched.
-7. **Stop and settle.** The runner confirms that no process remains, closes and removes the socket, then cleans or quarantines the workspace.
+7. **Stop and settle.** The runner confirms that no process remains and closes and removes the socket. It then captures and verifies the trial's output, and only then deletes the workspace (see [Trial output](#trial-output)). After an unconfirmed stop, or an output that cannot be captured, it quarantines the workspace instead.
 8. Its measurements are recorded, and it moves to exactly one terminal state.
 9. The protected history is checked again, whatever the trial's outcome: after a completed or failed trial, and after one that halted or cancelled the run. If the runner itself fails after dispatching a trial, the check still runs before the failure propagates.
 
@@ -103,8 +103,9 @@ A failed gate records `run_refused`, and no trial starts.
 | Isolation or the delivery channel could not be verified | `infrastructure-failed` | halts |
 | Cancellation, with the stop confirmed | `cancelled` | stops dispatching |
 | Any stop that could not be confirmed | `interrupted` | the workspace is quarantined, and the run halts; no later run starts while an I-2 process remains |
+| The trial's output could not be captured or verified | the trial's own outcome | the workspace is retained in quarantine, and the run halts |
 
-A trial keeps its partial evidence on every path. Deliveries, runtime events, the transcript and measurements are written as they happen. Trials the run did not reach stay `planned`, and the run records each as `not_started`, including a replacement planned but not dispatched. The final `run_finished` event counts trials by state, with the number of attempts.
+A trial keeps its partial evidence on every path. Deliveries, runtime events, the transcript and measurements are written as they happen. Its output is captured after the stop, or retained with its workspace. Trials the run did not reach stay `planned`, and the run records each as `not_started`, including a replacement planned but not dispatched. The final `run_finished` event counts trials by state, with the number of attempts.
 
 ## Cancellation and stopping (R41-3)
 
@@ -119,7 +120,7 @@ A confirmed stop makes the trial `cancelled`. An unconfirmed stop makes it `inte
 
 ## Isolation: I-2 (R41-7)
 
-The runner runs as the operator. It reaches the I-2 user only through `sudo -n -u <user> <launcher>`, and `-n` makes sudo fail rather than prompt. The launcher has five modes: `probe`, `prepare`, `run`, `clean` and `kill`.
+The runner runs as the operator. It reaches the I-2 user only through `sudo -n -u <user> <launcher>`, and `-n` makes sudo fail rather than prompt. The launcher has six modes: `probe`, `prepare`, `run`, `export`, `clean` and `kill`.
 
 In `run` mode, the launcher builds the agent's environment from scratch. That environment contains `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, and only the allowed values from the launch header, which is `ANTHROPIC_API_KEY`. Nothing of the operator's environment is inherited, and sudo itself is started with a fixed minimal environment. The agent executable must be absolute and not modifiable by the I-2 user.
 
@@ -134,9 +135,24 @@ In `run` mode, the launcher builds the agent's environment from scratch. That en
 
 The API key reaches the engine as an `ApiKey`, which the caller acquires; acquisition is provider-specific and outside the engine. Its `repr` and `str` are redacted, and it cannot be pickled. The key travels only in the launch header on the launcher's stdin, then in the agent's environment. It is never on a command line, and never in the plan, the definition, the configuration or the store.
 
-Everything kept from the agent's output is redacted first: the transcript, every detail derived from the stream, and the stderr tail. A test plants a sentinel key, lets the fake agent print it, then scans every byte the store holds.
+Everything kept from the agent's output is redacted first: the transcript, every detail derived from the stream, and the stderr tail. In the captured workspace snapshot, the key is overwritten in place with asterisks of the same length, so the archive stays valid; the patch is derived from the masked snapshot. A test plants a sentinel key, lets the fake agent print it, then scans every byte the store holds.
 
 **Residual risk.** The agent, and any process it starts, can read the key from its environment. They could send it anywhere the network reaches. Use a dedicated, revocable key with bounded usage, and revoke it if a transcript shows it was printed.
+
+## Trial output
+
+A trial's output is the work the agent left in its workspace: a required measurement under #29 item 5, captured under capability C5. Item 9 sets the order: capture it, verify it, then delete the workspace.
+
+After a confirmed stop, whatever the trial's outcome:
+
+1. The launcher's `export` mode, run as the I-2 user, writes the workspace to a tar archive. Files are listed in a fixed order, and links are recorded, never followed. A workspace over 1 GiB is refused.
+2. The runner compares the snapshot with the baseline fixture, reading both in memory and never extracting them. It lists the paths added, modified and deleted, and builds a patch: a unified diff of text files, naming each binary file that changed.
+3. The store writes `output/workspace.tar`, `output/patch.diff` and `output/output.json` once, then reads them back and checks them against their SHA-256 digests. `output.json` is a direct observation, naming the baseline fixture's digest.
+4. Only then is the workspace deleted.
+
+An output that cannot be captured or verified is retained: the workspace is quarantined, the trial keeps its outcome, and the run halts. After an unconfirmed stop, the output stays in the quarantined workspace and is not captured, because a survivor could still change it. A trial whose agent never started has no output.
+
+`EvidenceStore.output()` returns the record after checking both files against it. `output_file()` returns either file's exact bytes.
 
 ## Mediated delivery (R41-6, R41-10)
 
@@ -201,6 +217,7 @@ The checked fields are recorded as a `session_preflight` runtime event, includin
 | `runtime_duration_ms`, `runtime_duration_api_ms`, `runtime_num_turns` | `assertion` | the result event |
 | `runtime_version`, `model` | `assertion` | the init event |
 | `model_revision` | `unavailable` | Claude Code does not expose it |
+| `output_changed_paths` | `direct_observation` | the trial output: paths added, modified or deleted against the baseline fixture |
 
 A value that was not reported, such as all usage after a stop with no result event, is recorded as `unavailable` with a reason, never as zero.
 

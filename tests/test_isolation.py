@@ -147,6 +147,9 @@ def test_clean_empties_the_workspace(tmp_path: Path) -> None:
 # Verification checks
 
 
+STORE = str(SRC)  # a protected path that exists on the operator's side
+
+
 def report(**changes: object) -> ProbeReport:
     values: dict[str, object] = {
         "uid": 4242,
@@ -155,7 +158,7 @@ def report(**changes: object) -> ProbeReport:
         "groups": (4242,),
         "env_names": ("PATH", "HOME"),
         "checks": {
-            "/store": {"exists": True, "read": False, "write": False},
+            STORE: {"exists": True, "read": False, "write": False},
             "/ws": {"exists": True, "read": True, "write": True},
             "/other": {"exists": True, "read": False, "write": False},
         },
@@ -165,7 +168,7 @@ def report(**changes: object) -> ProbeReport:
 
 
 def problems(r: ProbeReport) -> list[str]:
-    return check_probe(r, user="i2", uid=4242, denied=[Path("/store")], writable=[Path("/ws")], write_denied=[Path("/other")])
+    return check_probe(r, user="i2", uid=4242, denied=[Path(STORE)], writable=[Path("/ws")], write_denied=[Path("/other")])
 
 
 def test_a_verified_probe_has_no_problems() -> None:
@@ -181,14 +184,71 @@ def test_a_verified_probe_has_no_problems() -> None:
         ({"env_names": ("PATH", "ANTHROPIC_API_KEY")}, "credential-like"),
         ({"env_names": ("SSH_AUTH_SOCK",)}, "credential-like"),
         ({"checks": {"/ws": {"exists": True, "read": True, "write": True}, "/other": {"exists": False, "read": False, "write": False}}}, "did not check"),
-        ({"checks": {"/store": {"exists": True, "read": True, "write": False}, "/ws": {"exists": True, "read": True, "write": True}, "/other": {"exists": True, "read": False, "write": False}}}, "can access protected"),
-        ({"checks": {"/store": {"exists": False, "read": False, "write": False}, "/ws": {"exists": True, "read": True, "write": True}, "/other": {"exists": True, "read": False, "write": False}}}, "missing"),
-        ({"checks": {"/store": {"exists": True, "read": False, "write": False}, "/ws": {"exists": True, "read": True, "write": False}, "/other": {"exists": True, "read": False, "write": False}}}, "cannot use its workspace"),
-        ({"checks": {"/store": {"exists": True, "read": False, "write": False}, "/ws": {"exists": True, "read": True, "write": True}, "/other": {"exists": True, "read": True, "write": True}}}, "can write to /other"),
+        ({"checks": {STORE: {"exists": True, "read": True, "write": False}, "/ws": {"exists": True, "read": True, "write": True}, "/other": {"exists": True, "read": False, "write": False}}}, "can access protected"),
+        ({"checks": {STORE: {"exists": True, "read": False, "write": False}, "/ws": {"exists": True, "read": True, "write": False}, "/other": {"exists": True, "read": False, "write": False}}}, "cannot use its workspace"),
+        ({"checks": {STORE: {"exists": True, "read": False, "write": False}, "/ws": {"exists": True, "read": True, "write": True}, "/other": {"exists": True, "read": True, "write": True}}}, "can write to /other"),
     ],
 )
 def test_each_isolation_gap_is_named(changes: dict[str, object], expected: str) -> None:
     assert any(expected in p for p in problems(report(**changes)))
+
+
+def test_a_protected_path_the_i2_user_cannot_reach_is_denied_not_missing(tmp_path: Path) -> None:
+    """A path behind a directory the I-2 user cannot search looks absent to it; it exists, and is denied (R41-7)."""
+    private = tmp_path / "private"
+    private.mkdir()
+    plan = private / "plan.yaml"
+    plan.write_text("plan")
+    private.chmod(0o000)
+    try:
+        raw = agent_launcher.probe({"paths": [str(plan)]})
+    finally:
+        private.chmod(0o700)
+    assert raw["checks"][str(plan)] == {"exists": False, "read": False, "write": False}
+    checks = {str(plan): raw["checks"][str(plan)], "/ws": {"exists": True, "read": True, "write": True}}
+    found = check_probe(report(checks=checks), user="i2", uid=4242, denied=[plan], writable=[Path("/ws")])
+    assert found == []
+
+
+def test_a_protected_path_missing_on_the_operator_side_is_refused(tmp_path: Path) -> None:
+    gone = tmp_path / "gone.yaml"
+    checks = {str(gone): {"exists": False, "read": False, "write": False}, "/ws": {"exists": True, "read": True, "write": True}}
+    found = check_probe(report(checks=checks), user="i2", uid=4242, denied=[gone], writable=[Path("/ws")])
+    assert any("protected path is missing" in p for p in found)
+
+
+# Workspace export
+
+
+def test_export_writes_the_workspace_in_order_without_following_links(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    (workspace / "b").mkdir(parents=True)
+    (workspace / "b" / "z.txt").write_text("z")
+    (workspace / "a.txt").write_text("a")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret")
+    (workspace / "link").symlink_to(outside)
+    buffer = io.BytesIO()
+    agent_launcher.export(workspace, buffer)
+    with tarfile.open(fileobj=io.BytesIO(buffer.getvalue())) as tar:
+        members = {m.name: m for m in tar}
+        assert list(members) == ["b", "a.txt", "link", "b/z.txt"]
+        assert members["link"].issym() and members["link"].linkname == str(outside)
+        assert tar.extractfile(members["a.txt"]).read() == b"a"  # type: ignore[union-attr]
+    assert b"secret" not in buffer.getvalue()
+
+
+def test_export_refuses_a_workspace_over_its_limit(tmp_path: Path) -> None:
+    (tmp_path / "big").write_bytes(b"x" * 100)
+    with pytest.raises(SystemExit, match="exceeds"):
+        agent_launcher.export(tmp_path, io.BytesIO(), limit=99)
+
+
+def test_export_mode_writes_a_tar_to_stdout(tmp_path: Path) -> None:
+    (tmp_path / "f").write_text("f")
+    done = subprocess.run([sys.executable, "-I", str(SRC / "agent_launcher.py"), "export", str(tmp_path)], capture_output=True, check=True)
+    with tarfile.open(fileobj=io.BytesIO(done.stdout)) as tar:
+        assert [m.name for m in tar] == ["f"]
 
 
 def test_the_operator_account_is_not_an_i2_user() -> None:

@@ -72,6 +72,12 @@ def main():
     if scenario.get("write_file"):
         with open("output.txt", "w") as handle:
             handle.write("work")
+    for name, content in scenario.get("write_files", {}).items():
+        os.makedirs(os.path.dirname(name) or ".", exist_ok=True)
+        with open(name, "w") as handle:
+            handle.write(content)
+    for name in scenario.get("delete_files", []):
+        os.unlink(name)
 
     relay = None
     for number, (tool, arguments) in enumerate(scenario.get("calls", []), start=1):

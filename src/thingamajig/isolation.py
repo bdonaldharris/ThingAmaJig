@@ -91,6 +91,10 @@ class Launcher(Protocol):
 
     def agent_argv(self, workspace: Path, executable: Path, args: Sequence[str]) -> list[str]: ...
 
+    def export(self, workspace: Path) -> bytes:
+        """The workspace's contents as a tar archive, read as the I-2 user."""
+        ...
+
     def clean(self, workspace: Path) -> None: ...
 
     def kill_all(self) -> None: ...
@@ -123,6 +127,16 @@ class SudoLauncher:
         if not isinstance(result, dict):
             raise IsolationError("the launcher returned an unexpected result")
         return result
+
+    def export(self, workspace: Path) -> bytes:
+        try:
+            done = subprocess.run(self._argv("export", str(workspace)), capture_output=True, timeout=self.timeout, check=False, env=_minimal_env())
+        except (OSError, subprocess.TimeoutExpired) as err:
+            raise IsolationError(f"the launcher could not export the workspace as {self.user}: {err}") from err
+        if done.returncode != 0:
+            message = done.stderr.decode(errors="replace").strip().splitlines()
+            raise IsolationError(f"the workspace export failed as {self.user} ({done.returncode}): {message[-1] if message else 'no message'}")
+        return done.stdout
 
     def probe(self, paths: Sequence[Path]) -> ProbeReport:
         return ProbeReport.parse(self._call("probe", stdin=json.dumps({"paths": [str(p) for p in paths]}).encode()))
@@ -170,9 +184,11 @@ def check_probe(
         problems.append(f"the I-2 environment carries credential-like variables: {', '.join(leaked)}")
     for path in denied:
         check = report.checks.get(str(path))
+        # Existence is established from the operator's side: a path the I-2 user cannot even reach, behind a
+        # directory it cannot search, exists and is denied. Only a path the operator cannot find is missing.
         if check is None:
             problems.append(f"the probe did not check protected path {path}")
-        elif not check["exists"]:
+        elif not os.path.lexists(path):
             problems.append(f"protected path is missing, so its protection cannot be verified: {path}")
         elif check["read"] or check["write"]:
             problems.append(f"the I-2 user can access protected path {path}")

@@ -45,6 +45,7 @@ from thingamajig.evidence import (
     EvidenceStore,
     EvidenceStoreError,
     IsolationRecord,
+    OutputRecord,
     RequestOutcome,
     RunRecord,
     TrialRecord,
@@ -60,6 +61,7 @@ from thingamajig.isolation import (
     host_platform,
     packaged_script,
 )
+from thingamajig.output import OutputError, compare_workspace
 from thingamajig.protected import ArchiveHasher, RefReader, check_protected, git_ls_remote, https_sha256
 from thingamajig.runplan import (
     MAX_STAGE_A_REPLACEMENTS,
@@ -426,6 +428,9 @@ class Runner:
         if not settled:
             # The stop could not be confirmed: possible survivors are contained by quarantine, and the run halts (R41-3).
             outcome = _Outcome(TrialState.INTERRUPTED, f"stop unconfirmed after: {outcome.note}", halt="a trial's stop could not be confirmed")
+        elif execution.capture_failure is not None:
+            # The outcome stands; the evidence is retained in the workspace, and the run halts until it is captured.
+            outcome = _Outcome(outcome.state, f"{outcome.note}; output retained, not captured", before_start=outcome.before_start, halt=execution.capture_failure)
         self.store.transition(experiment_id, trial_id, outcome.state, note=outcome.note)
         return outcome
 
@@ -479,6 +484,7 @@ class _Execution:
         self.stop_reason: str | None = None
         self.stop_requested_at: float | None = None
         self.escalated = False
+        self.capture_failure: str | None = None
         self.unconfirmed: list[tuple[int, Served]] = []
         self.stderr_tail = bytearray()
         self.stdout_buffer = bytearray()
@@ -814,10 +820,70 @@ class _Execution:
             except OSError as err:
                 self._runtime("runtime_cleanup_failed", {"error": str(err)})
         if self.created_workspace:
-            if confirmed and self._clean_workspace():
+            launched = proc is not None
+            if not confirmed:
+                if launched:
+                    self._runtime("output_retained", {"reason": "the stop is unconfirmed, so the output stays in the quarantined workspace"})
+                self._quarantine()
                 return confirmed
-            self._quarantine()
+            # #29 item 9: capture and verify the agent's output before the workspace is deleted. A workspace
+            # whose output cannot be captured is retained, closed to the I-2 user, and the run halts.
+            if launched and not self._capture_output():
+                self._quarantine()
+                return confirmed
+            if not self._clean_workspace():
+                self._quarantine()
         return confirmed
+
+    def _capture_output(self) -> bool:
+        experiment_id, trial_id = self.trial.experiment_id, self.trial.trial_id
+        fixture = self.contents[self.definition.baseline.fixture.sha256]
+        try:
+            exported = self.runner.launcher.export(self.workspace)
+            # R41-8: a key the agent wrote into its workspace never reaches the store. Masking keeps the length,
+            # so the archive stays valid; the patch is derived from the masked snapshot.
+            snapshot = self.key.mask(exported)
+            if snapshot != exported:
+                self._runtime("output_key_masked", {"reason": "the API key appeared in the workspace output"})
+            changes = compare_workspace(fixture, snapshot)
+            record = self.store.record_output(
+                OutputRecord(
+                    schema_version=1,
+                    trial_id=trial_id,
+                    evidence_class=EvidenceClass.DIRECT_OBSERVATION,
+                    source="workspace exported as the I-2 user after the confirmed stop, compared with the baseline fixture",
+                    baseline_fixture_sha256=_sha(fixture),
+                    snapshot_sha256=_sha(snapshot),
+                    snapshot_bytes=len(snapshot),
+                    patch_sha256=_sha(changes.patch),
+                    patch_bytes=len(changes.patch),
+                    added=list(changes.added),
+                    modified=list(changes.modified),
+                    deleted=list(changes.deleted),
+                    captured_at=self.store.now(),
+                ),
+                experiment_id=experiment_id,
+                snapshot=snapshot,
+                patch=changes.patch,
+            )
+        except (IsolationError, OutputError, EvidenceStoreError) as err:
+            self.capture_failure = f"the trial's output could not be captured, so its workspace is retained: {err}"
+            self._runtime("output_capture_failed", {"error": str(err)})
+            return False
+        self._runtime(
+            "output_captured",
+            {"snapshot_sha256": record.snapshot_sha256, "patch_sha256": record.patch_sha256, "changed": str(changes.changed)},
+        )
+        self.store.record_measurement(
+            experiment_id,
+            trial_id,
+            name="output_changed_paths",
+            evidence_class=EvidenceClass.DIRECT_OBSERVATION,
+            value=changes.changed,
+            unit="paths",
+            source="trial output: workspace snapshot compared with the baseline fixture",
+        )
+        return True
 
     def _survivors(self, pid: int) -> list[int]:
         deadline = self.runner.monotonic() + self.config.stop_confirm_seconds

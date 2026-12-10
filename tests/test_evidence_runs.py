@@ -1,12 +1,22 @@
 """The store's #41 records: additive to Slice A's schema version 1."""
 
+import hashlib
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from thingamajig.evidence import EvidenceStore, EvidenceStoreError, IsolationRecord, RequestOutcome, RunRecord
+from thingamajig.evidence import (
+    EvidenceClass,
+    EvidenceStore,
+    EvidenceStoreError,
+    IsolationRecord,
+    OutputRecord,
+    RequestOutcome,
+    RunRecord,
+)
 
 SHA = "a" * 64
 
@@ -94,3 +104,46 @@ def test_stored_materials_are_hash_checked(stored: tuple[EvidenceStore, str, uui
     assert store.material(experiment, digest) == b"fixture bytes"
     with pytest.raises(EvidenceStoreError):
         store.material(experiment, "../definition.yaml")
+
+
+def output_record(trial: uuid.UUID, snapshot: bytes, patch: bytes) -> OutputRecord:
+    return OutputRecord(
+        schema_version=1,
+        trial_id=trial,
+        evidence_class=EvidenceClass.DIRECT_OBSERVATION,
+        source="test",
+        baseline_fixture_sha256=SHA,
+        snapshot_sha256=hashlib.sha256(snapshot).hexdigest(),
+        snapshot_bytes=len(snapshot),
+        patch_sha256=hashlib.sha256(patch).hexdigest(),
+        patch_bytes=len(patch),
+        added=["n.py"],
+        modified=[],
+        deleted=[],
+        captured_at=datetime(2026, 12, 10, tzinfo=UTC),
+    )
+
+
+def test_trial_output_is_write_once_and_verified(stored: tuple[EvidenceStore, str, uuid.UUID]) -> None:
+    store, experiment, trial = stored
+    assert store.output(experiment, trial) is None
+    record = output_record(trial, b"tar", b"patch")
+    assert store.record_output(record, experiment_id=experiment, snapshot=b"tar", patch=b"patch") == record
+    assert store.output_file(experiment, trial, "workspace.tar") == b"tar"
+    assert store.output_file(experiment, trial, "patch.diff") == b"patch"
+    with pytest.raises(EvidenceStoreError, match="already recorded"):
+        store.record_output(record, experiment_id=experiment, snapshot=b"tar", patch=b"patch")
+    path = store.root / "experiments" / experiment / "trials" / str(trial) / "output" / "patch.diff"
+    path.chmod(0o600)
+    path.write_bytes(b"changed")
+    with pytest.raises(EvidenceStoreError, match="does not match its record"):
+        store.output(experiment, trial)
+
+
+def test_trial_output_that_does_not_match_its_record_is_refused(stored: tuple[EvidenceStore, str, uuid.UUID]) -> None:
+    store, experiment, trial = stored
+    with pytest.raises(EvidenceStoreError, match="snapshot does not match"):
+        store.record_output(output_record(trial, b"tar", b"patch"), experiment_id=experiment, snapshot=b"other", patch=b"patch")
+    with pytest.raises(EvidenceStoreError, match="patch does not match"):
+        store.record_output(output_record(trial, b"tar", b"patch"), experiment_id=experiment, snapshot=b"tar", patch=b"other")
+    assert store.output(experiment, trial) is None

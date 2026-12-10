@@ -167,7 +167,7 @@ The store lives at an explicit directory, passed to every operation ([R30-3](htt
 <store>/experiments/<experiment_id>/trials/<uuid>/measurements.jsonl
 ```
 
-Slice B ([#41](https://github.com/bdonaldharris/ThingAmaJig/issues/41)) adds records without changing these: each trial's `deliveries.jsonl`, `runtime.jsonl` and `transcript.jsonl`; each run's `runs/<uuid>/` directory; and the store's `run.lock`. They are described in [the runner document](runner-and-isolation.md).
+Slice B ([#41](https://github.com/bdonaldharris/ThingAmaJig/issues/41)) adds records without changing these: each trial's `deliveries.jsonl`, `runtime.jsonl` and `transcript.jsonl`, and its captured `output/`; each run's `runs/<uuid>/` directory; and the store's `run.lock`. They are described in [the runner document](runner-and-isolation.md).
 
 ### Write-once rules
 

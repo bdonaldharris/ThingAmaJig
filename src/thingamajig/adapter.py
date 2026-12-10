@@ -47,6 +47,14 @@ class ApiKey:
         """``data`` with every occurrence of the key replaced."""
         return data.replace(self._value.encode(), b"[REDACTED]")
 
+    def mask(self, data: bytes) -> bytes:
+        """``data`` with every occurrence of the key overwritten in place, keeping its length.
+
+        For structured bytes such as a tar archive, whose recorded sizes must stay valid.
+        """
+        secret = self._value.encode()
+        return data.replace(secret, b"*" * len(secret))
+
     def __repr__(self) -> str:
         return "ApiKey([REDACTED])"
 

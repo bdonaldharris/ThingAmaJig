@@ -10,6 +10,7 @@ Modes, each run as the I-2 user::
     probe                                   report identity and filesystem access for paths given on stdin
     prepare <workspace>                     extract the baseline fixture (tar bytes on stdin) into the workspace
     run <workspace> <executable> [args...]  start the agent with a clean environment (header line on stdin)
+    export <workspace>                      write the workspace's contents to stdout as a tar archive
     clean <workspace>                       remove the workspace's contents
     kill                                    send SIGKILL to every process of the I-2 user
 
@@ -34,6 +35,7 @@ from typing import Any
 ALLOWED_ENV = frozenset({"ANTHROPIC_API_KEY"})
 SAFE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 MAX_HEADER_BYTES = 64 * 1024
+MAX_EXPORT_BYTES = 1024 * 1024 * 1024  # a workspace larger than this is retained, not captured
 
 
 def _check_read(path: Path) -> bool:
@@ -148,6 +150,29 @@ def run(workspace: Path, executable: Path, args: list[str]) -> None:
     os.execve(str(executable), [str(executable), *args], env)
 
 
+def export(workspace: Path, out: Any, limit: int = MAX_EXPORT_BYTES) -> None:
+    """Write the workspace's files to ``out`` as a tar archive, in a fixed order, never following links.
+
+    Run after the agent's stop is confirmed, so the contents no longer change. A workspace whose files exceed
+    ``limit`` bytes is refused, so the runner retains it instead of capturing it.
+    """
+    total = 0
+    with tarfile.open(fileobj=out, mode="w|", format=tarfile.PAX_FORMAT) as tar:
+        for root, dirs, files in os.walk(workspace, followlinks=False):
+            dirs.sort()
+            for name in [*dirs, *sorted(files)]:
+                path = Path(root) / name
+                info = tar.gettarinfo(str(path), arcname=str(path.relative_to(workspace)))
+                total += info.size if info.isfile() else 0
+                if total > limit:
+                    raise SystemExit(f"workspace output exceeds {limit} bytes")
+                if info.isfile():
+                    with path.open("rb") as handle:
+                        tar.addfile(info, handle)
+                else:
+                    tar.addfile(info)
+
+
 def clean(workspace: Path) -> dict[str, Any]:
     for child in workspace.iterdir():
         if child.is_dir() and not child.is_symlink():
@@ -176,6 +201,10 @@ def main(argv: list[str]) -> int:
     elif mode == "run" and len(rest) >= 2:
         run(Path(rest[0]), Path(rest[1]), rest[2:])
         return 1  # not reached: execve replaces this process
+    elif mode == "export" and len(rest) == 1:
+        export(Path(rest[0]), sys.stdout.buffer)
+        sys.stdout.buffer.flush()
+        return 0
     elif mode == "clean" and len(rest) == 1:
         result = clean(Path(rest[0]))
     elif mode == "kill" and not rest:
