@@ -4,7 +4,7 @@
 
 ThingAmaJig is a lightweight, extensible research harness for controlled, measurable, and reproducible experiments involving agentic engineering. It provides an environment for testing hypotheses without introducing experimental behavior into Builder Garage or other applications under active development.
 
-**Status: application scaffold and foundational discovery.** A minimal CLI and Streamlit landing page share project metadata. Research execution, runners, adapters, evaluation, and experimental strategies are not implemented.
+**Status: research engine in progress; no trial has been run.** A minimal CLI and Streamlit landing page share project metadata. The engine provides experiment definitions, a local evidence store, and a sequential trial runner with I-2 isolation and a Claude Code adapter ([docs/engine](docs/engine/)). Running a trial needs an operator-provisioned host and a maintainer-authorized run plan. Evaluation, experimental strategies, and CLI and Streamlit research views are not implemented.
 
 ## Setup and usage
 
