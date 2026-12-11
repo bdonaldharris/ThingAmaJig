@@ -17,6 +17,7 @@ are only appended to. Layout::
     <root>/experiments/<experiment_id>/trials/<uuid>/output/output.json    (#41)
     <root>/experiments/<experiment_id>/trials/<uuid>/output/workspace.tar  (#41)
     <root>/experiments/<experiment_id>/trials/<uuid>/output/patch.diff     (#41)
+    <root>/experiments/<experiment_id>/evaluation/...                     (#42)
     <root>/runs/<uuid>/plan.yaml                                          (#41)
     <root>/runs/<uuid>/run.json                                           (#41)
     <root>/runs/<uuid>/events.jsonl                                       (#41)
@@ -25,8 +26,10 @@ are only appended to. Layout::
 Trials are recorded one at a time by a single owner; concurrent writers are not
 supported. A runner holds the exclusive run lock while it runs (#41 R41-3).
 
-The #41 records are additive: every schema version 1 record Slice A wrote stays
-valid and readable.
+The #41 and #42 records are additive: every schema version 1 record Slice A wrote
+stays valid and readable. ``thingamajig.evaluation`` owns the records under
+``evaluation/`` and writes them through this store's write-once and append-only
+methods.
 """
 
 from __future__ import annotations
@@ -620,6 +623,53 @@ class EvidenceStore:
         path = self.root / "runs" / str(run_id) / "events.jsonl"
         return _read_log(path, RunEvent) if path.exists() else []
 
+    # Evaluation records (#42). ``thingamajig.evaluation`` owns their models and layout.
+
+    def evaluation_dir(self, experiment_id: str) -> Path:
+        """The experiment's ``evaluation/`` directory. The experiment must be recorded."""
+        self.manifest(experiment_id)
+        return self._experiment_dir(experiment_id) / "evaluation"
+
+    def write_record(self, path: Path, record: BaseModel) -> None:
+        """Write ``record`` to a new file, then read it back and verify it. Never replaces a file."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_new(path, _serialized(record, indent=2) + b"\n")
+        if self.read_record(path, type(record)) != record:
+            raise EvidenceStoreError(f"record did not verify after writing: {path}")
+
+    def read_record[M: BaseModel](self, path: Path, model: type[M]) -> M:
+        return _read_model(path, model)
+
+    def append_record[M: BaseModel](self, path: Path, model: type[M], **fields: object) -> M:
+        """Append one record, numbered from 1, to a JSON Lines log. ``model`` has ``seq`` and ``recorded_at``."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return self._append(path, model, **fields)
+
+    def read_records[M: BaseModel](self, path: Path, model: type[M]) -> list[M]:
+        """A log's records in order; an empty list if the log does not exist."""
+        return _read_log(path, model) if path.exists() else []
+
+    def write_blob(self, directory: Path, content: bytes) -> str:
+        """Store ``content`` under its SHA-256 in ``directory``, write-once, and return the digest."""
+        digest = hashlib.sha256(content).hexdigest()
+        path = directory / digest
+        if path.exists():
+            self.read_blob(directory, digest)
+            return digest
+        directory.mkdir(parents=True, exist_ok=True)
+        _write_new(path, content)
+        self.read_blob(directory, digest)
+        return digest
+
+    def read_blob(self, directory: Path, sha256: str) -> bytes:
+        """A stored blob's exact bytes, checked against the digest it is stored under."""
+        if len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256):
+            raise EvidenceStoreError(f"not a SHA-256 digest: {sha256!r}")
+        content = _read_bytes(directory / sha256)
+        if hashlib.sha256(content).hexdigest() != sha256:
+            raise EvidenceStoreError(f"stored content does not match its digest: {directory / sha256}")
+        return content
+
     def new_id(self) -> uuid.UUID:
         return self._new_id()
 
@@ -628,7 +678,7 @@ class EvidenceStore:
 
     # Internals
 
-    def _append[R: _Logged](self, path: Path, model: type[R], **fields: object) -> R:
+    def _append[R: BaseModel](self, path: Path, model: type[R], **fields: object) -> R:
         seq = len(_read_log(path, model)) + 1 if path.exists() else 1
         try:
             record = model.model_validate({"seq": seq, "recorded_at": self._clock(), **fields})
@@ -664,7 +714,7 @@ def _json(record: _Record) -> bytes:
     return _serialized(record, indent=2) + b"\n"
 
 
-def _serialized(record: _Record, *, indent: int | None = None) -> bytes:
+def _serialized(record: BaseModel, *, indent: int | None = None) -> bytes:
     """Serialize ``record``, refusing it unless the store's reader reads it back unchanged."""
     content = record.model_dump_json(indent=indent).encode()
     try:
@@ -709,7 +759,7 @@ def _read_bytes(path: Path) -> bytes:
         raise EvidenceStoreError(f"not found: {path}") from err
 
 
-def _read_model[R: _Record](path: Path, model: type[R]) -> R:
+def _read_model[R: BaseModel](path: Path, model: type[R]) -> R:
     try:
         return model.model_validate_json(path.read_bytes())
     except FileNotFoundError as err:
@@ -718,7 +768,7 @@ def _read_model[R: _Record](path: Path, model: type[R]) -> R:
         raise EvidenceStoreError(f"invalid record {path}: {err}") from err
 
 
-def _read_log[R: _Logged](path: Path, model: type[R]) -> list[R]:
+def _read_log[R: BaseModel](path: Path, model: type[R]) -> list[R]:
     try:
         content = path.read_bytes()
     except FileNotFoundError as err:
@@ -731,7 +781,7 @@ def _read_log[R: _Logged](path: Path, model: type[R]) -> list[R]:
             record = model.model_validate_json(line)
         except ValidationError as err:
             raise EvidenceStoreError(f"invalid record at {path}:{number}: {err}") from err
-        if record.seq != number:
+        if getattr(record, "seq", None) != number:
             raise EvidenceStoreError(f"out-of-sequence record at {path}:{number}")
         records.append(record)
     return records
