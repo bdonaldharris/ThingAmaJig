@@ -12,7 +12,8 @@ Counting follows #29 D8:
   missing or unknown, with its reason, and never imputed.
 
 A full quality pass needs every critical gate to pass (R42-3). The other dimensions are
-reported and never change the outcome.
+reported and never change the outcome. A pending adjudication makes only the dimensions it
+concerns unknown; every other verdict stands.
 """
 
 from __future__ import annotations
@@ -369,7 +370,8 @@ def _outcome(
                 continue
             if pending:
                 reasons.append(f"{kind} adjudication pending: {'; '.join(pending)}")
-                verdicts = {d: "unknown" for d in verdicts}
+                awaiting = evaluation.pending_dimensions(label, kind)
+                verdicts = {d: ("unknown" if d in awaiting else v) for d, v in verdicts.items()}
             final.update(verdicts)
         gates = {d: final.get(d) for d in gates_declared}
         reported = {d: final.get(d) for d in reported_declared}

@@ -666,31 +666,16 @@ class Evaluation:
     # Adjudication (R42-5)
 
     def adjudication_triggers(self, label: str, pass_kind: PassKind) -> list[str]:
-        """Why the label's verdict needs a human adjudicator, if it does (R42-5)."""
-        verdict = self.verdict(label, pass_kind)
-        if verdict is None:
-            return []
-        triggers: list[str] = []
-        if verdict.verdicts.get(Dimension.FUNCTIONAL_CORRECTNESS) == "pass":
-            trial = self._trial_for(label)
-            triggers += [
-                f"check contradiction: the reviewer passed functional_correctness, but check {c.check!r} failed"
-                for c in self.checks(trial.trial_id)
-                if c.outcome == "fail"
-            ]
-        triggers += [f"unknown verdict: {d.value}" for d, v in sorted(verdict.verdicts.items()) if v == "unknown"]
-        if pass_kind == "blinded":
-            for audit in self.audits():
-                if audit.label == label:
-                    differ = sorted(d.value for d, v in audit.verdicts.items() if verdict.verdicts.get(d) != v)
-                    if differ:
-                        triggers.append(f"audit disagreement: {', '.join(differ)}")
-        return triggers
+        """Why the label's verdict needs a human adjudicator, if it does (R42-5). Each trigger concerns one dimension."""
+        return [trigger for trigger, _ in self._triggers(label, pass_kind)]
 
     def pending_triggers(self, label: str, pass_kind: PassKind) -> list[str]:
         """Triggers that no recorded adjudication has resolved."""
-        resolved = {t for a in self.adjudications() if a.label == label and a.pass_kind == pass_kind for t in a.resolves}
-        return [t for t in self.adjudication_triggers(label, pass_kind) if t not in resolved]
+        return [trigger for trigger, _ in self._pending(label, pass_kind)]
+
+    def pending_dimensions(self, label: str, pass_kind: PassKind) -> frozenset[Dimension]:
+        """The dimensions whose verdicts await adjudication. Every other verdict of the pass stands."""
+        return frozenset(dimension for _, dimension in self._pending(label, pass_kind))
 
     def record_adjudication(
         self,
@@ -703,22 +688,28 @@ class Evaluation:
         evidence: list[str],
         leakage: list[str] | None = None,
     ) -> Adjudication:
-        """Record a human adjudication of the label's pending triggers.
+        """Record a human adjudication of pending triggers.
 
-        It adds final dispositions under the frozen rubric; it never changes a check result, a verdict or an
-        audit finding, and a disposition may stay ``unknown`` when the evidence is insufficient (R42-5).
+        Each disposition must be for a dimension with a pending trigger, and the adjudication resolves only the
+        triggers of the dimensions it gives dispositions for; any other trigger stays pending. It adds final
+        dispositions under the frozen rubric; it never changes a check result, a verdict or an audit finding,
+        and a disposition may stay ``unknown`` when the evidence is insufficient (R42-5).
         """
-        pending = self.pending_triggers(label, pass_kind)
+        pending = self._pending(label, pass_kind)
         if not pending:
             raise EvaluationError(f"the {pass_kind} verdict for {label} has no pending adjudication trigger")
         given = self._dimensions(dispositions, self._pass_dimensions(pass_kind), partial=True)
+        triggered = {dimension for _, dimension in pending}
+        untriggered = sorted(d.value for d in given if d not in triggered)
+        if untriggered:
+            raise EvaluationError(f"no pending adjudication trigger concerns: {', '.join(untriggered)}")
         return self._append(
             self.root / "adjudications.jsonl",
             Adjudication,
             label=label,
             pass_kind=pass_kind,
             adjudicator=adjudicator,
-            resolves=pending,
+            resolves=[trigger for trigger, dimension in pending if dimension in given],
             dispositions=given,
             rationale=rationale,
             evidence=list(evidence),
@@ -726,6 +717,36 @@ class Evaluation:
             leakage=list(leakage or []),
             evidence_class=EvidenceClass.ASSERTION,
         )
+
+    def _triggers(self, label: str, pass_kind: PassKind) -> list[tuple[str, Dimension]]:
+        verdict = self.verdict(label, pass_kind)
+        if verdict is None:
+            return []
+        triggers: list[tuple[str, Dimension]] = []
+        if verdict.verdicts.get(Dimension.FUNCTIONAL_CORRECTNESS) == "pass":
+            trial = self._trial_for(label)
+            triggers += [
+                (
+                    f"check contradiction: the reviewer passed functional_correctness, but check {c.check!r} failed",
+                    Dimension.FUNCTIONAL_CORRECTNESS,
+                )
+                for c in self.checks(trial.trial_id)
+                if c.outcome == "fail"
+            ]
+        triggers += [(f"unknown verdict: {d.value}", d) for d, v in sorted(verdict.verdicts.items()) if v == "unknown"]
+        if pass_kind == "blinded":
+            for audit in self.audits():
+                if audit.label == label:
+                    triggers += [
+                        (f"audit disagreement: {d.value}", d)
+                        for d, v in sorted(audit.verdicts.items())
+                        if verdict.verdicts.get(d) != v
+                    ]
+        return triggers
+
+    def _pending(self, label: str, pass_kind: PassKind) -> list[tuple[str, Dimension]]:
+        resolved = {t for a in self.adjudications() if a.label == label and a.pass_kind == pass_kind for t in a.resolves}
+        return [(trigger, dimension) for trigger, dimension in self._triggers(label, pass_kind) if trigger not in resolved]
 
     def adjudications(self) -> list[Adjudication]:
         return self.store.read_records(self.root / "adjudications.jsonl", Adjudication)

@@ -131,16 +131,18 @@ A second initial verdict for the same label and pass is refused.
 
 **Audit.** `record_audit(label, auditor, verdicts, rationale)` records a human audit of a label in the pre-selected sample, after its initial blinded verdict. A label outside the sample is refused, and so is a second audit.
 
-**Adjudication triggers (R42-5).** `adjudication_triggers(label, pass)` lists every reason a verdict needs adjudication:
-- **check contradiction:** the reviewer passed functional correctness, but a recorded check failed;
-- **unknown verdict:** any dimension is `unknown`;
-- **audit disagreement:** the audit differs from the reviewer on any dimension.
+**Adjudication triggers (R42-5).** `adjudication_triggers(label, pass)` lists every reason a verdict needs adjudication. Each trigger concerns one dimension:
+- **check contradiction:** the reviewer passed functional correctness, but a recorded check failed. It concerns functional correctness, one trigger per failing check;
+- **unknown verdict:** a dimension is `unknown`. It concerns that dimension;
+- **audit disagreement:** the audit differs from the reviewer on a dimension. There is one trigger for each dimension that differs.
+
+`pending_dimensions(label, pass)` gives the dimensions with a trigger no adjudication has resolved.
 
 A check that could not run (`error`) is not a contradiction; it is missing evidence.
 
 **Adjudication.** `record_adjudication(label, pass, adjudicator, dispositions, rationale, evidence, leakage)`:
-- is refused when no trigger is pending, and when no supporting evidence is given;
-- records the triggers it resolves and a final disposition for one or more of the pass's dimensions;
+- is refused when no trigger is pending, when no supporting evidence is given, and when it gives a disposition for a dimension with no pending trigger;
+- records a final disposition for one or more dimensions, and resolves only the triggers that concern those dimensions. Any other trigger stays pending, so a disposition on one dimension can never clear a trigger on another;
 - may leave a disposition `unknown` when the evidence is insufficient;
 - is labelled `unblinded` if it is recorded after unblinding, and `blinded` before. Any leakage the adjudicator knows of is recorded with it.
 
@@ -156,12 +158,12 @@ An adjudication changes no check result, verdict or audit finding. A dimension's
 | --- | --- |
 | reviewed, every critical gate passes | `pass` |
 | reviewed, any critical gate fails | `fail` |
-| reviewed, a critical gate is unknown or awaits adjudication | `unknown` |
+| reviewed, no critical gate fails, and one is unknown or awaits adjudication | `unknown` |
 | `failed`: agent failure or timeout | `fail` (#29 D8) |
 | `cancelled`, `interrupted`, unstarted, or not reviewed | `missing` |
 | `infrastructure-failed` | an attempt; its replacement fills the slot |
 
-Tests and documentation, and evidence and role boundaries, are reported and never change the outcome (R42-3). An unknown or missing outcome is never imputed. The best-case and worst-case sensitivity analyses #29 D8 requires are part of the deferred analysis (R42-1).
+A pending adjudication makes only the dimensions it concerns `unknown`; every other verdict of the pass stands. So a trigger on a reported dimension never changes the outcome, and a critical gate's failure is never hidden by a trigger on another dimension. Tests and documentation, and evidence and role boundaries, are reported and never change the outcome (R42-3). An unknown or missing outcome is never imputed. The best-case and worst-case sensitivity analyses #29 D8 requires are part of the deferred analysis (R42-1).
 
 **Re-runs.** The only re-run is the replacement of an infrastructure-failed trial: a new trial, with lineage, in the same allocation slot (#29 D8, D15). The slot's counted trial is its latest attempt that is not an infrastructure failure. The trace shows both directions of the lineage. Re-evaluating stored evidence re-reads the store and gives the same answers. It never re-runs anything (#42 AC6).
 

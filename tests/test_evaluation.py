@@ -453,3 +453,51 @@ def test_evaluation_records_are_write_once(harness: Harness) -> None:
     path = harness.evaluation.root / "plan.json"
     with pytest.raises(EvidenceStoreError, match="refusing to overwrite"):
         harness.store.write_record(path, harness.evaluation.plan())
+
+
+# Triggers concern dimensions (PR #48 review: an adjudication resolves only what it disposes of)
+
+
+def test_an_audit_disagreement_gives_one_trigger_for_each_dimension_that_differs(harness: Harness) -> None:
+    planned(harness)
+    sampled = harness.evaluation.plan().audit_sample[0]
+    harness.review(sampled)
+    harness.evaluation.record_audit(sampled, auditor="auditor", verdicts={FC: "pass", TD: "fail", SI: "unknown"}, rationale="r")
+    assert harness.evaluation.adjudication_triggers(sampled, "blinded") == [
+        "audit disagreement: scope_and_isolation",
+        "audit disagreement: tests_and_documentation",
+    ]
+    assert harness.evaluation.pending_dimensions(sampled, "blinded") == {SI, TD}
+
+
+def test_an_adjudication_resolves_only_the_triggers_its_dispositions_concern(harness: Harness) -> None:
+    trial = harness.trial(1)
+    harness.prepare(trial, outcome="fail")
+    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+    label = label_of(harness, trial)
+    harness.review(label, {FC: "pass", TD: "unknown", SI: "pass"})
+    ev = harness.evaluation
+    contradiction = "check contradiction: the reviewer passed functional_correctness, but check 'unit tests' failed"
+    assert ev.pending_triggers(label, "blinded") == [contradiction, "unknown verdict: tests_and_documentation"]
+    record = ev.record_adjudication(label, "blinded", adjudicator="m", dispositions={TD: "pass"}, rationale="r", evidence=["e"])
+    assert record.resolves == ["unknown verdict: tests_and_documentation"]
+    assert ev.pending_triggers(label, "blinded") == [contradiction]
+    assert ev.pending_dimensions(label, "blinded") == {FC}
+    ev.record_adjudication(label, "blinded", adjudicator="m", dispositions={FC: "fail"}, rationale="the check applies", evidence=["check-1.out"])
+    assert ev.pending_triggers(label, "blinded") == []
+    assert ev.final_verdicts(label, "blinded") == {FC: "fail", TD: "pass", SI: "pass"}
+
+
+def test_a_disposition_for_a_dimension_without_a_pending_trigger_is_refused(harness: Harness) -> None:
+    trial = harness.trial(1)
+    harness.prepare(trial, outcome="fail")
+    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+    label = label_of(harness, trial)
+    harness.review(label)
+    ev = harness.evaluation
+    with pytest.raises(EvaluationError, match="no pending adjudication trigger concerns: tests_and_documentation"):
+        ev.record_adjudication(label, "blinded", adjudicator="m", dispositions={TD: "pass"}, rationale="r", evidence=["e"])
+    with pytest.raises(EvaluationError, match="concerns: scope_and_isolation"):
+        ev.record_adjudication(label, "blinded", adjudicator="m", dispositions={FC: "fail", SI: "pass"}, rationale="r", evidence=["e"])
+    assert ev.adjudications() == []
+    assert ev.pending_dimensions(label, "blinded") == {FC}

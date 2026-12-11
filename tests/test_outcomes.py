@@ -283,3 +283,48 @@ def test_the_evaluation_modules_load_no_runner_launcher_or_adapter() -> None:
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert result.stdout.strip() == ""
+
+
+# A pending trigger masks only its own dimensions (PR #48 review)
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "audit", "full_pass", "gates"),
+    [
+        ({FC: "pass", TD: "unknown", SI: "pass"}, None, "pass", {FC: "pass", SI: "pass"}),
+        ({FC: "fail", TD: "unknown", SI: "pass"}, None, "fail", {FC: "fail", SI: "pass"}),
+        (ALL_PASS, {**ALL_PASS, TD: "fail"}, "pass", {FC: "pass", SI: "pass"}),
+        ({FC: "pass", TD: "pass", SI: "unknown"}, None, "unknown", {FC: "pass", SI: "unknown"}),
+        (ALL_PASS, {**ALL_PASS, SI: "fail"}, "unknown", {FC: "pass", SI: "unknown"}),
+    ],
+)
+def test_a_pending_trigger_makes_only_its_own_dimensions_unknown(
+    harness: Harness,
+    verdicts: dict[Dimension, str],
+    audit: dict[Dimension, str] | None,
+    full_pass: str,
+    gates: dict[Dimension, str],
+) -> None:
+    trial = harness.trial(1)
+    harness.prepare(trial)
+    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+    label = label_of(harness, trial)
+    harness.review(label, verdicts)  # type: ignore[arg-type]
+    if audit is not None:
+        harness.evaluation.record_audit(label, auditor="auditor", verdicts=audit, rationale="r")  # type: ignore[arg-type]
+    outcome = outcome_of(harness, trial)
+    assert harness.evaluation.pending_triggers(label, "blinded")
+    assert outcome.full_pass == full_pass and outcome.gates == gates
+
+
+def test_a_disposition_on_another_dimension_never_clears_a_gate_contradiction(harness: Harness) -> None:
+    trial = harness.trial(1)
+    harness.prepare(trial, outcome="fail")
+    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+    label = label_of(harness, trial)
+    harness.review(label, {FC: "pass", TD: "unknown", SI: "pass"})
+    harness.evaluation.record_adjudication(label, "blinded", adjudicator="m", dispositions={TD: "pass"}, rationale="r", evidence=["e"])
+    outcome = outcome_of(harness, trial)
+    assert outcome.full_pass == "unknown" and outcome.gates[FC] == "unknown" and outcome.reported[TD] == "pass"
+    arm = next(g for g in summarize(harness.store, harness.experiment).arms if g.arm == "B")
+    assert arm.full_pass["unknown"] == 1 and arm.full_pass["pass"] == 0
