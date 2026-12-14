@@ -16,6 +16,6 @@ def project_info() -> ProjectInfo:
     return ProjectInfo(
         name="ThingAmaJig",
         version=version("thingamajig"),
-        status="Application scaffold; research execution is not implemented.",
+        status="Research harness: the CLI records and runs experiments; the Streamlit workbench inspects them.",
         domains=("Skill loading", "Orchestration", "Automation"),
     )

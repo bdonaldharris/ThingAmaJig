@@ -4,7 +4,7 @@
 
 ThingAmaJig is a lightweight, extensible research harness for controlled, measurable, and reproducible experiments involving agentic engineering. It provides an environment for testing hypotheses without introducing experimental behavior into Builder Garage or other applications under active development.
 
-**Status: research engine in progress; no trial has been run.** A minimal CLI and Streamlit landing page share project metadata. The engine provides experiment definitions, a local evidence store, and a sequential trial runner with I-2 isolation and a Claude Code adapter ([docs/engine](docs/engine/)). Running a trial needs an operator-provisioned host and a maintainer-authorized run plan. Evaluation, experimental strategies, and CLI and Streamlit research views are not implemented.
+**Status: research engine in progress; no trial has been run.** The engine provides experiment definitions, a local evidence store, a sequential trial runner with I-2 isolation and a Claude Code adapter, deterministic check execution, and evaluation records ([docs/engine](docs/engine/)). The CLI records and runs experiments and drives the evaluation workflow; the Streamlit workbench inspects them read-only ([docs/interfaces.md](docs/interfaces.md)). Running a trial or a check suite needs an operator-provisioned host and a maintainer-authorized run plan.
 
 ## Setup and usage
 
@@ -15,10 +15,23 @@ uv sync --locked --python 3.12
 uv run --locked thingamajig --help
 uv run --locked thingamajig --version
 uv run --locked thingamajig info
-uv run --locked streamlit run streamlit_app.py
+uv run --locked streamlit run streamlit_app.py -- --store /path/to/store
 ```
 
-Run the unit, CLI, and Streamlit smoke tests with `uv run --locked pytest`. The resolved dependency versions are recorded in `uv.lock`; the CI workflow uses the same lockfile and Python baseline. The workbench is a landing page only: no experiment execution or research data storage is available.
+The reference flow, with an evidence store outside any Git working tree:
+
+```sh
+uv run --locked thingamajig validate definition.yaml
+uv run --locked thingamajig init /srv/thingamajig/store
+uv run --locked thingamajig record --store /srv/thingamajig/store definition.yaml
+uv run --locked thingamajig run --store /srv/thingamajig/store --host host.yaml --plan plan.yaml --sha256 <authorized digest>
+uv run --locked thingamajig status --store /srv/thingamajig/store
+uv run --locked thingamajig compare --store /srv/thingamajig/store <experiment>
+```
+
+Only `thingamajig run` starts a run. It invokes an agent, reads the agent's API key at a hidden prompt, and owns the run until it ends; Ctrl-C requests a stop. The Streamlit workbench only reads the store: refreshing or closing it never affects a run. [docs/interfaces.md](docs/interfaces.md) describes every command, the evaluation workflow and what the views show; [operator setup](docs/engine/operator-setup.md) describes the host file.
+
+Run the unit, CLI, and Streamlit tests with `uv run --locked pytest`. The resolved dependency versions are recorded in `uv.lock`; the CI workflow uses the same lockfile and Python baseline.
 
 ## Purpose and research objectives
 

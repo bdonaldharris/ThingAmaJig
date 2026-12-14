@@ -225,5 +225,5 @@ It lists every gap: a missing required observation, a missing plan, packet, verd
 - **Run the frozen check suite.** [Check execution](check-execution.md) does that (#49).
 - **Run or automate the reviewer.** The reviewer is an agent session a person runs outside the engine.
 - **Compute intervals or decide non-inferiority, and write Markdown reports.** Both are deferred (R42-1).
-- **Provide CLI or Streamlit views.** Those are #31.
+- **Provide CLI or Streamlit views.** [#31](../interfaces.md) added them: `thingamajig eval` and the workbench.
 - **Evaluate a trial.** No trial has been run or evaluated.

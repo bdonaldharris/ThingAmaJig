@@ -233,6 +233,8 @@ There is no GitHub API client and no credential. A mismatch, an unreachable remo
 
 The runner keeps no state outside the store. A CLI can own it by calling `Runner.run` directly and wiring SIGINT to `cancel`. A separate owner process can call the same API. Either way, the store's run lock keeps one owner per store, and every state is read back from the store.
 
+[R31-1](https://github.com/bdonaldharris/ThingAmaJig/issues/31#issuecomment-7699631739) chose the first: `thingamajig run` owns each run, and the Streamlit workbench only reads the store ([interfaces](../interfaces.md)).
+
 ## Testing
 
 - **Unit and runner tests** run in CI. They use a fake launcher and a fake agent, `tests/fake_agent.py`. The fake agent emits Claude Code-shaped stream-json, and reaches the socket through the real relay. The tests cover:
