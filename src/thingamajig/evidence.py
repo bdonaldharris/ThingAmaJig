@@ -380,6 +380,14 @@ class EvidenceStore:
         os.rename(building, final)
         return manifest
 
+    def experiments(self) -> list[ExperimentManifest]:
+        """Every recorded experiment's manifest, by experiment identity. An experiment still being built is not listed."""
+        directory = self.root / "experiments"
+        if not directory.exists():
+            return []
+        found = [p.name for p in directory.iterdir() if not p.name.startswith(".") and (p / "manifest.json").exists()]
+        return [self.manifest(name) for name in sorted(found)]
+
     def manifest(self, experiment_id: str) -> ExperimentManifest:
         return _read_model(self._experiment_dir(experiment_id) / "manifest.json", ExperimentManifest)
 

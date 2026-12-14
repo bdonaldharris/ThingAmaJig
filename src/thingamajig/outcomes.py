@@ -216,7 +216,7 @@ def comparison_eligibility(store: EvidenceStore, experiment_id: str) -> list[Com
                 if o.state in (TrialState.COMPLETED, TrialState.FAILED):
                     reasons += [
                         f"trial {o.trial_id} (arm {arm.id}) lacks {gap}"
-                        for gap in _missing_observations(store, evaluation, o, strategy)
+                        for gap in missing_observations(store, evaluation, o, strategy)
                     ]
         comparisons.append(
             Comparison(
@@ -254,7 +254,7 @@ def trace_trial(store: EvidenceStore, experiment_id: str, trial_id: uuid.UUID) -
 
     if outcome.state in (TrialState.COMPLETED, TrialState.FAILED):
         strategy = next(a.strategy for a in loaded.definition.treatments if a.id == trial.arm)
-        gaps += _missing_observations(store, evaluation, outcome, strategy)
+        gaps += missing_observations(store, evaluation, outcome, strategy)
     if not evaluation.has_plan():
         gaps.append("no evaluation plan is recorded")
     elif label is None:
@@ -459,7 +459,7 @@ def _wall_clock(store: EvidenceStore, experiment_id: str, trial_id: uuid.UUID) -
     return None
 
 
-def _missing_observations(store: EvidenceStore, evaluation: Evaluation, outcome: TrialOutcome, strategy: Strategy) -> list[str]:
+def missing_observations(store: EvidenceStore, evaluation: Evaluation, outcome: TrialOutcome, strategy: Strategy) -> list[str]:
     """The required observations (#29 item 5) a completed or failed trial lacks."""
     experiment_id, trial_id = evaluation.experiment_id, outcome.trial_id
     deliveries = [e for e in store.deliveries(experiment_id, trial_id) if e.kind == "delivery"]

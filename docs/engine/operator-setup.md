@@ -63,6 +63,31 @@ Keep the runtime root's path short, such as `/srv/thingamajig/run`. A Unix socke
 
 `SudoLauncher("tj-agent", launcher_path)` is the launcher. `ClaudeCodeAdapter(<claude executable>)` is the adapter.
 
+## The host file (#31)
+
+The CLI reads the same values from the operator's host file, passed as `--host` to `thingamajig run` and `thingamajig check` ([R31-3](https://github.com/bdonaldharris/ThingAmaJig/issues/31#issuecomment-7699631739)). It is strict YAML: an unknown key, a repeated key, a relative path or a missing field is refused. It holds no credential, and has no field for one: the agent's API key is read at a hidden prompt when a run starts.
+
+```yaml
+schema_version: 1
+i2_user: tj-agent
+i2_uid: 1501                      # the uid of tj-agent
+run_group: 1502                   # the gid of tj-run
+workspaces_root: /srv/thingamajig/workspaces
+runtime_root: /srv/thingamajig/run
+launcher_path: /usr/local/libexec/thingamajig/agent_launcher.py
+relay_python: /usr/bin/python3
+relay_path: /usr/local/libexec/thingamajig/mcp_relay.py
+agent_executable: /usr/local/bin/claude
+agent_bare: true                  # optional: --bare, or false for --disable-slash-commands --setting-sources project
+check_shell: /bin/sh              # optional
+protected_paths:                  # optional
+  - /srv/thingamajig/definitions
+stop_grace_seconds: 10            # optional
+stop_confirm_seconds: 10          # optional
+```
+
+The engine verifies the host this file describes before every run and check, and refuses if it does not match.
+
 ## Check execution
 
 [Check execution](check-execution.md) (#49) uses the same host, launcher and directories. `CheckConfig` takes the same `workspaces_root`, `runtime_root`, `run_group`, `i2_uid`, `launcher_path` and `protected_paths`, plus the shell that runs the suite (default `/bin/sh`), which must be installed where the I-2 user cannot modify it. It needs no new mode, sudoers rule or API key.

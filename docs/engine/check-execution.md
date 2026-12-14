@@ -101,4 +101,4 @@ A suite is one file, run by the shell from the root of the trial's workspace:
 - run any trial, check suite or agent on a real host;
 - add network controls, containers or provisioning;
 - support several named checks per suite, or a suite manifest;
-- provide CLI or Streamlit views (#31).
+- provide CLI or Streamlit views. [#31](../interfaces.md) added them, with `thingamajig check`.
