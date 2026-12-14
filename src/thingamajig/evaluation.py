@@ -2,12 +2,13 @@
 
 Everything here reads and writes the evidence store only. It never launches, invokes
 or contacts an agent, a reviewer or a check runner: evaluating stored evidence, or
-re-evaluating it, is agent-free (#42 AC6). Check results arrive from a check runner
-(R42-2); reviewer verdicts, audit findings and adjudications are entered by people.
+re-evaluating it, is agent-free (#42 AC6). Check results arrive from a check runner,
+such as ``thingamajig.checks`` (R42-2; #49); reviewer verdicts, audit findings and
+adjudications are entered by people.
 
 Layout, under ``experiments/<experiment_id>/evaluation/``::
 
-    plan.json                     the evaluation plan: labels, exclusions, audit sample (R42-4)
+    plan.json                     the evaluation plan: labels, exclusions, audit sample (R42-4), check time limits (R49-2)
     blinding/mapping.json         label -> trial, held apart from the packets
     checks/<trial_id>.jsonl       deterministic check results: direct observations (#29 C6)
     interventions/<trial_id>.json reported interventions: a human report
@@ -28,6 +29,7 @@ mapping, stays readable by the operator; that limit is documented, not removed.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import secrets
@@ -46,8 +48,10 @@ from thingamajig.evidence import EvidenceClass, EvidenceStore, EvidenceStoreErro
 
 __all__ = [
     "PASS_DIMENSIONS",
+    "SUITE_REPORTED",
     "Adjudication",
     "AuditFinding",
+    "CheckAdmission",
     "CheckResult",
     "Evaluation",
     "EvaluationError",
@@ -55,6 +59,7 @@ __all__ = [
     "EvaluatorRef",
     "Exclusion",
     "InterventionReport",
+    "Observed",
     "Packet",
     "PacketPreview",
     "PassKind",
@@ -124,6 +129,7 @@ class EvaluationPlan(_Record):
     audit_size: Annotated[int, Field(ge=1)]
     audit_seed: int
     audit_sample: list[Label]
+    check_time_limits: dict[Text, Annotated[int, Field(ge=1)]]
     created_by: Text
     created_at: AwareDatetime
 
@@ -143,19 +149,47 @@ class LabelMapping(_Record):
     trials: dict[Label, uuid.UUID]
 
 
+SUITE_REPORTED = "the raw output: tool versions the suite reports itself, not verified by the engine (R49-3)"
+"""Where a check result's suite-reported metadata is, kept apart from what the engine observes."""
+
+
+class Observed(_Record):
+    """A value the engine observed, or why it could not be observed. A value is never inferred (R49-3)."""
+
+    value: Text | None = None
+    unavailable: Text | None = None
+
+    @model_validator(mode="after")
+    def _value_or_reason(self) -> Observed:
+        if (self.value is None) == (self.unavailable is None):
+            raise ValueError("an observation has either a value or the reason it is unavailable")
+        return self
+
+
 class CheckResult(_Logged):
-    """One deterministic check's result for one trial: a direct observation (#29 C6; R42-2)."""
+    """One deterministic check's result for one trial: a direct observation (#29 C6; R42-2; R49-1 to R49-4).
+
+    ``engine_observed`` holds what the engine itself observed. Versions the suite reports are in its raw
+    output, kept apart as ``suite_reported`` says. A check that could not run, or that exceeded its time limit,
+    is an ``error``: missing evidence, never a functional failure (R49-2).
+    """
 
     trial_id: uuid.UUID
     check: Text
     command: Annotated[list[Text], Field(min_length=1)]
     check_suite_sha256: Sha256
-    versions: dict[Text, Text]
+    engine_observed: dict[Text, Observed]
+    suite_reported: Literal["the raw output: tool versions the suite reports itself, not verified by the engine (R49-3)"]
+    time_limit_seconds: Annotated[int, Field(ge=1)]
+    elapsed_seconds: Annotated[float, Field(ge=0)]
+    timed_out: bool
     exit_status: int | None
     outcome: Literal["pass", "fail", "error"]
+    error: Text | None
     output_sha256: Sha256
     output_bytes: Annotated[int, Field(ge=0)]
     evaluator: EvaluatorRef
+    isolation_limits: Annotated[list[Text], Field(min_length=1)]
     evidence_class: Literal[EvidenceClass.DIRECT_OBSERVATION]
     started_at: AwareDatetime
     finished_at: AwareDatetime
@@ -166,9 +200,23 @@ class CheckResult(_Logged):
             raise ValueError("a passing check exits 0")
         if self.outcome == "fail" and (self.exit_status is None or self.exit_status == 0):
             raise ValueError("a failing check has a non-zero exit status; a check that could not run is an error")
+        if (self.outcome == "error") != (self.error is not None):
+            raise ValueError("an error, and only an error, states why the check gave no result")
+        if self.timed_out and (self.outcome != "error" or self.exit_status is not None):
+            raise ValueError("a check stopped at its time limit is an error with no exit status (R49-2)")
         if self.finished_at < self.started_at:
             raise ValueError("a check cannot finish before it starts")
         return self
+
+
+@dataclass(frozen=True)
+class CheckAdmission:
+    """What a check run for one trial must use: the task, its frozen suite and the plan's time limit (R49-2)."""
+
+    trial_id: uuid.UUID
+    task_id: str
+    check_suite_sha256: str
+    time_limit_seconds: int
 
 
 class InterventionReport(_Record):
@@ -317,9 +365,15 @@ class Evaluation:
 
     # The plan (R42-4)
 
-    def create_plan(self, *, audit_size: int, audit_seed: int, created_by: str) -> EvaluationPlan:
+    def create_plan(
+        self, *, audit_size: int, audit_seed: int, check_time_limits: Mapping[str, int], created_by: str
+    ) -> EvaluationPlan:
         """Label every completed trial with captured output, record why each other trial has no packet,
         and select the audit sample with ``audit_seed``. Refused while any trial is still running.
+
+        ``check_time_limits`` fixes each task's check time limit, in seconds, before any check runs (R49-2).
+        One limit per task applies to every arm; every task with a trial in the experiment needs one, and
+        the plan admits no later or per-trial override.
         """
         if (self.root / "plan.json").exists():
             raise EvaluationError(f"an evaluation plan is already recorded for {self.experiment_id}")
@@ -341,6 +395,14 @@ class Evaluation:
             raise EvaluationError("no completed trial with captured output to evaluate")
         if not 1 <= audit_size <= len(evaluable):
             raise EvaluationError(f"the audit size must be between 1 and {len(evaluable)}")
+        tasks = {task.id for task in loaded.definition.tasks}
+        unknown = sorted(set(check_time_limits) - tasks)
+        if unknown:
+            raise EvaluationError(f"check time limits name tasks the definition does not: {', '.join(unknown)}")
+        needed = {trial.task for trial in self.store.trials(self.experiment_id)}
+        missing = sorted(needed - set(check_time_limits))
+        if missing:
+            raise EvaluationError(f"no check time limit for task: {', '.join(missing)} (R49-2)")
         mapping: dict[str, uuid.UUID] = {}
         for trial_id in evaluable:
             label = self._new_label()
@@ -360,6 +422,7 @@ class Evaluation:
                 audit_size=audit_size,
                 audit_seed=audit_seed,
                 audit_sample=sample,
+                check_time_limits=dict(check_time_limits),
                 created_by=created_by,
                 created_at=self.store.now(),
             )
@@ -404,6 +467,31 @@ class Evaluation:
 
     # Deterministic check results (#29 C6; R42-2)
 
+    def check_admission(self, trial_id: uuid.UUID, evaluator: EvaluatorRef) -> CheckAdmission:
+        """Whether a check result may be recorded for the trial, and with which suite and time limit.
+
+        Refused when the trial has no captured output, when no evaluation plan is recorded (the plan fixes
+        the time limit, R49-2), for an evaluator the definition does not declare, when the trial already has
+        a pass or fail result (one check per suite, R49-1; only an ``error`` may be followed by another run),
+        and once the trial's blinded packet is built, because its reviewer would never see a later result.
+        """
+        trial = self.store.trial(self.experiment_id, trial_id)
+        if self.store.output(self.experiment_id, trial_id) is None:
+            raise EvaluationError(f"trial {trial_id} has no captured output to check")
+        plan = self.plan()
+        self._require_declared(evaluator)
+        task = self._task(trial.task)
+        limit = plan.check_time_limits.get(task.id)
+        if limit is None:
+            raise EvaluationError(f"the evaluation plan fixes no check time limit for task {task.id} (R49-2)")
+        label = self.label_for(trial_id)
+        if label is not None and self.packet(label, "blinded") is not None:
+            raise EvaluationError(f"trial {trial_id}'s blinded packet is already built; a later check would not reach its reviewer")
+        settled = [c for c in self.checks(trial_id) if c.outcome != "error"]
+        if settled:
+            raise EvaluationError(f"trial {trial_id} already has a {settled[0].outcome} check result; its suite is not run again")
+        return CheckAdmission(trial_id=trial_id, task_id=task.id, check_suite_sha256=task.check_suite.sha256, time_limit_seconds=limit)
+
     def record_check(
         self,
         trial_id: uuid.UUID,
@@ -411,43 +499,52 @@ class Evaluation:
         check: str,
         command: list[str],
         check_suite_sha256: str,
-        versions: Mapping[str, str],
+        engine_observed: Mapping[str, Observed],
+        elapsed_seconds: float,
+        timed_out: bool,
         exit_status: int | None,
         outcome: Literal["pass", "fail", "error"],
+        error: str | None,
         output: bytes,
         evaluator: EvaluatorRef,
+        isolation_limits: list[str],
         started_at: datetime,
         finished_at: datetime,
     ) -> CheckResult:
-        """Record one check's result against the trial's captured output, with its raw output."""
-        trial = self.store.trial(self.experiment_id, trial_id)
-        if self.store.output(self.experiment_id, trial_id) is None:
-            raise EvaluationError(f"trial {trial_id} has no captured output to check")
-        self._require_declared(evaluator)
-        task = self._task(trial.task)
-        if check_suite_sha256 != task.check_suite.sha256:
-            raise EvaluationError(f"check suite {check_suite_sha256} is not task {task.id}'s frozen check suite")
-        label = self.label_for(trial_id)
-        if label is not None and self.packet(label, "blinded") is not None:
-            raise EvaluationError(f"trial {trial_id}'s blinded packet is already built; a later check would not reach its reviewer")
-        digest = self.store.write_blob(self.root / "blobs", output)
-        return self._append(
-            self.root / "checks" / f"{trial_id}.jsonl",
-            CheckResult,
-            trial_id=trial_id,
-            check=check,
-            command=list(command),
-            check_suite_sha256=check_suite_sha256,
-            versions=dict(versions),
-            exit_status=exit_status,
-            outcome=outcome,
-            output_sha256=digest,
-            output_bytes=len(output),
-            evaluator=evaluator,
-            evidence_class=EvidenceClass.DIRECT_OBSERVATION,
-            started_at=started_at,
-            finished_at=finished_at,
-        )
+        """Record one check's result against the trial's captured output, with its raw output.
+
+        The time limit is the plan's, never the caller's (R49-2). See ``check_admission`` for the refusals.
+        """
+        admission = self.check_admission(trial_id, evaluator)
+        if check_suite_sha256 != admission.check_suite_sha256:
+            raise EvaluationError(f"check suite {check_suite_sha256} is not task {admission.task_id}'s frozen check suite")
+        fields: dict[str, object] = {
+            "trial_id": trial_id,
+            "check": check,
+            "command": list(command),
+            "check_suite_sha256": check_suite_sha256,
+            "engine_observed": dict(engine_observed),
+            "suite_reported": SUITE_REPORTED,
+            "time_limit_seconds": admission.time_limit_seconds,
+            "elapsed_seconds": float(elapsed_seconds),
+            "timed_out": timed_out,
+            "exit_status": exit_status,
+            "outcome": outcome,
+            "error": error,
+            "output_sha256": hashlib.sha256(output).hexdigest(),
+            "output_bytes": len(output),
+            "evaluator": evaluator,
+            "isolation_limits": list(isolation_limits),
+            "evidence_class": EvidenceClass.DIRECT_OBSERVATION,
+            "started_at": started_at,
+            "finished_at": finished_at,
+        }
+        try:
+            CheckResult.model_validate({"seq": 1, "recorded_at": self.store.now(), **fields})
+        except ValidationError as err:
+            raise EvaluationError(f"invalid check result: {err}") from err
+        self.store.write_blob(self.root / "blobs", output)
+        return self._append(self.root / "checks" / f"{trial_id}.jsonl", CheckResult, **fields)
 
     def checks(self, trial_id: uuid.UUID) -> list[CheckResult]:
         return self.store.read_records(self.root / "checks" / f"{trial_id}.jsonl", CheckResult)
@@ -574,9 +671,15 @@ class Evaluation:
                 {
                     "check": result.check,
                     "command": result.command,
-                    "versions": result.versions,
+                    "engine_observed": {k: o.value if o.value is not None else f"unavailable: {o.unavailable}" for k, o in result.engine_observed.items()},
+                    "suite_reported": result.suite_reported,
+                    "time_limit_seconds": result.time_limit_seconds,
+                    "elapsed_seconds": result.elapsed_seconds,
+                    "timed_out": result.timed_out,
                     "exit_status": result.exit_status,
                     "outcome": result.outcome,
+                    "error": result.error,
+                    "isolation_limits": result.isolation_limits,
                     "output": name,
                 }
             )

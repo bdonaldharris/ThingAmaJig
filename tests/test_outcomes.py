@@ -72,8 +72,8 @@ def test_failed_trials_are_quality_failures_and_stopped_ones_are_missing(harness
 
 def test_a_pending_adjudication_leaves_the_outcome_unknown_until_it_is_resolved(harness: Harness) -> None:
     trial = harness.trial(1)
+    harness.plan()
     harness.prepare(trial)
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     label = label_of(harness, trial)
     harness.review(label, {FC: "pass", TD: "pass", SI: "unknown"})
     pending = outcome_of(harness, trial)
@@ -177,12 +177,12 @@ def test_a_comparison_is_withheld_for_each_missing_observation(
     harness: Harness, order: int, trial_options: dict[str, Any], expected: str
 ) -> None:
     trials = [harness.trial(o, **trial_options) if o == order else harness.trial(o) for o in (1, 2, 3)]
+    harness.plan()
     for trial in trials:
         if harness.store.output(harness.experiment, trial) is not None:
             harness.prepare(trial)
         else:
             harness.evaluation.record_interventions(trial, reported_by="operator", interventions=[])
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     for trial in trials:
         label = harness.evaluation.label_for(trial)
         if label is not None:
@@ -195,7 +195,7 @@ def test_a_comparison_is_withheld_for_each_missing_observation(
 
 def test_a_comparison_is_withheld_without_check_results_or_an_interventions_report(harness: Harness) -> None:
     trials = [harness.trial(o) for o in (1, 2, 3)]
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+    harness.plan()
     reasons = comparison_eligibility(harness.store, harness.experiment)[0].reasons
     assert f"trial {trials[1]} (arm A) lacks check results: none recorded" in reasons
     assert f"trial {trials[1]} (arm A) lacks interventions: no report recorded" in reasons
@@ -248,8 +248,8 @@ def test_a_trace_states_every_gap(harness: Harness) -> None:
     assert "check results: none recorded" in gaps
     assert "interventions: no report recorded" in gaps
     assert "no evaluation plan is recorded" in gaps and "unblinding is not recorded" in gaps
+    harness.plan()
     harness.prepare(trial)
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     gaps = trace_trial(harness.store, harness.experiment, trial).gaps
     assert "the blinded packet is not built" in gaps and "no initial blinded verdict" in gaps
     assert "selected for audit, but not yet audited" in gaps
@@ -306,8 +306,8 @@ def test_a_pending_trigger_makes_only_its_own_dimensions_unknown(
     gates: dict[Dimension, str],
 ) -> None:
     trial = harness.trial(1)
+    harness.plan()
     harness.prepare(trial)
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     label = label_of(harness, trial)
     harness.review(label, verdicts)  # type: ignore[arg-type]
     if audit is not None:
@@ -319,8 +319,8 @@ def test_a_pending_trigger_makes_only_its_own_dimensions_unknown(
 
 def test_a_disposition_on_another_dimension_never_clears_a_gate_contradiction(harness: Harness) -> None:
     trial = harness.trial(1)
+    harness.plan()
     harness.prepare(trial, outcome="fail")
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     label = label_of(harness, trial)
     harness.review(label, {FC: "pass", TD: "unknown", SI: "pass"})
     harness.evaluation.record_adjudication(label, "blinded", adjudicator="m", dispositions={TD: "pass"}, rationale="r", evidence=["e"])

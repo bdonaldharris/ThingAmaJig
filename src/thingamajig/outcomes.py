@@ -195,7 +195,7 @@ def comparison_eligibility(store: EvidenceStore, experiment_id: str) -> list[Com
 
     A comparison is withheld when the stored definition lacks a margin or the decision rule, when unblinding
     is not recorded, when an arm has no evaluated outcome, or when a counted trial lacks a required
-    observation (#29 item 5): initial bytes, mediated delivered bytes (arms B and C), check results,
+    observation (#29 item 5): initial bytes, mediated delivered bytes (arms B and C), check results (a pass or fail, not only errors),
     the patch, elapsed time and the interventions report.
     """
     evaluation = Evaluation(store, experiment_id)
@@ -290,7 +290,7 @@ def trace_trial(store: EvidenceStore, experiment_id: str, trial_id: uuid.UUID) -
         delivered_bytes=store.delivered_bytes(experiment_id, trial_id),
         measurements=measurements,
         output_patch_sha256=output.patch_sha256 if output else None,
-        checks=[f"{c.check}: {c.outcome} (exit {c.exit_status})" for c in checks],
+        checks=[f"{c.check}: {c.outcome} (exit {c.exit_status})" + (f": {c.error}" if c.error else "") for c in checks],
         interventions=list(interventions.interventions) if interventions else None,
         label=label,
         packets=packets,
@@ -470,8 +470,13 @@ def _missing_observations(store: EvidenceStore, evaluation: Evaluation, outcome:
         gaps.append("mediated delivered bytes: no delivery log")
     if store.output(experiment_id, trial_id) is None:
         gaps.append("the patch: no output was captured")
-    if outcome.state is TrialState.COMPLETED and not evaluation.checks(trial_id):
-        gaps.append("check results: none recorded")
+    if outcome.state is TrialState.COMPLETED:
+        checks = evaluation.checks(trial_id)
+        if not checks:
+            gaps.append("check results: none recorded")
+        elif all(c.outcome == "error" for c in checks):
+            # R49-2; #29 D8: a check that could not run, or timed out, is missing evidence, never imputed.
+            gaps.append("check results: only errors; the suite gave no pass or fail result")
     if _wall_clock(store, experiment_id, trial_id) is None:
         gaps.append(f"elapsed time: no {WALL_CLOCK} measurement with a value")
     if evaluation.interventions(trial_id) is None:

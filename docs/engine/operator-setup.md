@@ -63,6 +63,12 @@ Keep the runtime root's path short, such as `/srv/thingamajig/run`. A Unix socke
 
 `SudoLauncher("tj-agent", launcher_path)` is the launcher. `ClaudeCodeAdapter(<claude executable>)` is the adapter.
 
+## Check execution
+
+[Check execution](check-execution.md) (#49) uses the same host, launcher and directories. `CheckConfig` takes the same `workspaces_root`, `runtime_root`, `run_group`, `i2_uid`, `launcher_path` and `protected_paths`, plus the shell that runs the suite (default `/bin/sh`), which must be installed where the I-2 user cannot modify it. It needs no new mode, sudoers rule or API key.
+
+A check suite runs as the I-2 user and is designed to run offline ([R49-4](https://github.com/bdonaldharris/ThingAmaJig/issues/49#issuecomment-7697666621)). The tools and dependencies a suite uses must already be installed on the host, reachable from `/usr/bin:/bin:/usr/sbin:/sbin`, and runnable by the I-2 user. That is part of preparing each experiment, not a host requirement of the engine. The network is not restricted under I-2, and offline running is not verified.
+
 ## Checking the host
 
 Before any authorized run, run the host checks. They start no agent:
