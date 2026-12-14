@@ -25,6 +25,7 @@ import hashlib
 import importlib.metadata
 import os
 import platform
+import selectors
 import subprocess
 import time
 import uuid
@@ -32,7 +33,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import IO, Literal
 
 from thingamajig.evaluation import CheckAdmission, CheckResult, Evaluation, EvaluationError, EvaluatorRef, Observed
 from thingamajig.evidence import EvidenceStore, EvidenceStoreError
@@ -56,6 +57,8 @@ MAX_CHECK_OUTPUT_BYTES = 16 * 1024 * 1024
 """Raw output beyond this is cut off, and the cut is stated in the output itself."""
 
 SUITE_NAME = "check-suite"
+_CHUNK = 64 * 1024
+_UNVERIFIED_SHELL = Observed(unavailable="the preflight did not verify the shell as trusted, so it was not run")
 CHECK_NAME = "frozen check suite"
 
 
@@ -109,6 +112,7 @@ class CheckRunner:
         self.trusted_launcher = trusted_launcher if trusted_launcher is not None else packaged_script("agent_launcher.py")
         self.clock = clock
         self.retained: str | None = None
+        self.shell_version: Observed = _UNVERIFIED_SHELL
 
     def run(self, experiment_id: str, trial_id: uuid.UUID, *, evaluator: EvaluatorRef) -> CheckResult:
         """Run the trial's frozen suite once and record its result. A check that cannot run is recorded as an error.
@@ -122,6 +126,7 @@ class CheckRunner:
                 admission = evaluation.check_admission(trial_id, evaluator)
                 snapshot_sha = self._snapshot_digest(experiment_id, trial_id)
                 self.retained = None
+                self.shell_version = _UNVERIFIED_SHELL
                 result = self._execute(experiment_id, admission)
                 problem = self._snapshot_problem(experiment_id, trial_id, snapshot_sha)
                 if problem is not None:
@@ -190,6 +195,8 @@ class CheckRunner:
         problem = self._preflight()
         if problem is not None:
             return refused(f"isolation could not be verified: {problem}")
+        # Only a shell the preflight verified is ever executed, here or for the suite (R42-2; R49-3).
+        self.shell_version = _shell_version(config.shell)
         created: list[Path] = []
         try:
             problem = self._place(workspace, suite_dir, suite, content, created)
@@ -266,7 +273,12 @@ class CheckRunner:
         return "isolation could not be verified: " + "; ".join(problems) if problems else None
 
     def _launch(self, command: list[str], workspace: Path, limit: int) -> _Run:
-        """Run the suite under ``limit`` seconds. Elapsed time is measured from the launch (R49-2)."""
+        """Run the suite under ``limit`` seconds. Elapsed time is measured from the launch (R49-2).
+
+        Output is read as it arrives and at most ``MAX_CHECK_OUTPUT_BYTES`` of it is kept, so output cannot
+        exhaust the engine before the limit. No wait is unbounded: the limit, and then the stop's confirmation,
+        bound every read and wait, even when the stop fails.
+        """
         argv = self.launcher.agent_argv(workspace, self.config.shell, command[1:])
         started_at = self.store.now()
         begun = self.clock()
@@ -276,50 +288,90 @@ class CheckRunner:
             )
         except OSError as err:
             return _Run(command, started_at, max(0.0, self.clock() - begun), None, False, f"the suite could not be started: {err}", b"")
-        # An empty header: the launcher's clean environment, with no credential (R42-2; R41-8).
-        timed_out = False
+        assert proc.stdin is not None and proc.stdout is not None
+        output = _Output(MAX_CHECK_OUTPUT_BYTES)
         try:
-            output, _ = proc.communicate(input=b'{"env": {}}\n', timeout=limit)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            self._stop()
-            output, _ = proc.communicate()
-        elapsed = max(0.0, self.clock() - begun)
-        survivors = self._settle(proc)
-        output = _bounded(output)
+            # An empty header: the launcher's clean environment, with no credential (R42-2; R41-8).
+            try:
+                proc.stdin.write(b'{"env": {}}\n')
+                proc.stdin.close()
+            except OSError:
+                pass  # the launcher ended before reading it; its exit status and output say why
+            deadline = begun + limit
+            timed_out = not (self._drain(proc.stdout, output, deadline) and _wait(proc, deadline - self.clock()))
+            elapsed = max(0.0, self.clock() - begun)
+            stop_problem = None
+            if timed_out:
+                stop_problem = self._stop()
+                stop_deadline = self.clock() + self.config.stop_confirm_seconds
+                self._drain(proc.stdout, output, stop_deadline)
+                _wait(proc, stop_deadline - self.clock())
+            survivors = self._settle(proc)
+        finally:
+            proc.stdout.close()
+        problems = "; ".join(p for p in (stop_problem, survivors) if p is not None) or None
         if timed_out:
-            reason = f"the check exceeded its time limit of {limit} s and was stopped (R49-2)"
-            return _Run(command, started_at, elapsed, None, True, reason if survivors is None else f"{reason}; {survivors}", output)
-        if survivors is not None:
-            return _Run(command, started_at, elapsed, None, False, survivors, output)
-        if proc.returncode < 0:
-            return _Run(command, started_at, elapsed, None, False, f"the suite was ended by signal {-proc.returncode}", output)
-        return _Run(command, started_at, elapsed, proc.returncode, False, None, output)
+            if problems is None:
+                reason = f"the check exceeded its time limit of {limit} s and was stopped (R49-2)"
+            else:
+                reason = f"the check exceeded its time limit of {limit} s, and its stop could not be confirmed: {problems} (R49-2)"
+            return _Run(command, started_at, elapsed, None, True, reason, output.content())
+        if problems is not None:
+            return _Run(command, started_at, elapsed, None, False, problems, output.content())
+        if proc.returncode is None or proc.returncode < 0:
+            ended = "an unknown cause" if proc.returncode is None else f"signal {-proc.returncode}"
+            return _Run(command, started_at, elapsed, None, False, f"the suite was ended by {ended}", output.content())
+        return _Run(command, started_at, elapsed, proc.returncode, False, None, output.content())
 
-    def _stop(self) -> None:
+    def _drain(self, stream: IO[bytes], output: _Output, deadline: float) -> bool:
+        """Read ``stream`` into ``output`` until it ends (True) or ``deadline`` passes (False)."""
+        with selectors.DefaultSelector() as selector:
+            selector.register(stream, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - self.clock()
+                if remaining <= 0:
+                    return False
+                if not selector.select(min(remaining, self.config.poll_seconds * 10)):
+                    continue
+                chunk = os.read(stream.fileno(), _CHUNK)
+                if not chunk:
+                    return True
+                output.add(chunk)
+
+    def _stop(self) -> str | None:
+        """Ask the launcher to stop every I-2 process. Returns why it could not, or None."""
         try:
             self.launcher.kill_all()
-        except IsolationError:
-            pass  # _settle confirms the stop, and reports it when it cannot
+        except IsolationError as err:
+            return f"the launcher could not stop the I-2 user's processes: {err}"
+        return None
 
     def _settle(self, proc: subprocess.Popen[bytes]) -> str | None:
-        """Confirm the suite and everything it started have stopped. Returns why not, or None."""
+        """Confirm, within the stop confirmation time, that the suite and everything it started have stopped.
+
+        Returns why not, or None. Nothing here waits without a bound.
+        """
         deadline = self.clock() + self.config.stop_confirm_seconds
+        problems: list[str] = []
         try:
             remaining = self.processes.of_user(self.config.i2_uid)
             if remaining:
-                self._stop()
+                stop_problem = self._stop()
+                if stop_problem is not None:
+                    problems.append(stop_problem)
             while remaining and self.clock() < deadline:
                 time.sleep(self.config.poll_seconds)
                 remaining = self.processes.of_user(self.config.i2_uid)
         except IsolationError as err:
-            return f"the check's stop could not be confirmed: {err}"
+            problems.append(f"the I-2 user's processes could not be checked: {err}")
+            remaining = []
         if proc.poll() is None:
             proc.kill()
-            proc.wait()
+            if not _wait(proc, max(self.config.poll_seconds, deadline - self.clock())):
+                problems.append(f"the launcher process {proc.pid} did not end")
         if remaining:
-            return f"processes the suite started outlived it and could not be confirmed stopped: {', '.join(map(str, remaining))}"
-        return None
+            problems.append(f"processes the suite started could not be confirmed stopped: {', '.join(map(str, remaining))}")
+        return "; ".join(problems) if problems else None
 
     def _cleanup(self, workspace: Path, suite_dir: Path, suite: Path, created: list[Path]) -> str | None:
         problems: list[str] = []
@@ -346,7 +398,7 @@ class CheckRunner:
             "launcher_sha256": Observed(value=hashlib.sha256(self.trusted_launcher).hexdigest()),
             "check_suite_sha256": Observed(value=admission.check_suite_sha256),
             "shell_path": Observed(value=str(self.config.shell)),
-            "shell_version": _shell_version(self.config.shell),
+            "shell_version": self.shell_version,
             "host_os": Observed(value=f"{platform.system()} {platform.release()}"),
             "host_architecture": Observed(value=platform.machine()) if platform.machine() else Observed(unavailable="the platform reports none"),
             "python_version": Observed(value=platform.python_version()),
@@ -364,11 +416,33 @@ def _failed(run: _Run, reason: str) -> _Run:
     return _Run(run.command, run.started_at, run.elapsed, None, run.timed_out, reason if run.error is None else f"{run.error}; {reason}", run.output)
 
 
-def _bounded(output: bytes) -> bytes:
-    if len(output) <= MAX_CHECK_OUTPUT_BYTES:
-        return output
-    notice = f"\n[thingamajig: output cut at {MAX_CHECK_OUTPUT_BYTES} of {len(output)} bytes]\n".encode()
-    return output[:MAX_CHECK_OUTPUT_BYTES] + notice
+class _Output:
+    """Raw output, kept up to ``cap`` bytes as it arrives. The rest is counted and discarded."""
+
+    def __init__(self, cap: int) -> None:
+        self.cap = cap
+        self.kept = bytearray()
+        self.total = 0
+
+    def add(self, chunk: bytes) -> None:
+        self.total += len(chunk)
+        room = self.cap - len(self.kept)
+        if room > 0:
+            self.kept += chunk[:room]
+
+    def content(self) -> bytes:
+        if self.total <= self.cap:
+            return bytes(self.kept)
+        return bytes(self.kept) + f"\n[thingamajig: output cut at {self.cap} of {self.total} bytes]\n".encode()
+
+
+def _wait(proc: subprocess.Popen[bytes], seconds: float) -> bool:
+    """Wait at most ``seconds`` for ``proc`` to end. Returns whether it ended."""
+    try:
+        proc.wait(timeout=max(0.0, seconds))
+    except subprocess.TimeoutExpired:
+        return False
+    return True
 
 
 def _metadata_version(distribution: str) -> Observed:

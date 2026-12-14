@@ -8,6 +8,8 @@ import signal
 import subprocess
 import sys
 import tarfile
+import time
+import tracemalloc
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,7 @@ import pytest
 from conftest import DefinitionFiles
 from test_evaluation import CHECKS, Harness
 
-from thingamajig import agent_launcher
+from thingamajig import agent_launcher, checks
 from thingamajig.checks import CHECK_LIMITS, CheckConfig, CheckExecutionError, CheckRunner
 from thingamajig.evaluation import SUITE_REPORTED, EvaluationError
 from thingamajig.isolation import IsolationError, ProbeReport, packaged_script
@@ -231,6 +233,94 @@ def test_a_suite_over_its_time_limit_is_stopped_and_recorded_as_an_error(host_fa
     host.run()
     assert [c.outcome for c in host.evaluation.checks(host.trial)] == ["error", "error"]
     assert list(host.workspaces.iterdir()) == []
+
+
+def test_a_failed_stop_is_bounded_and_recorded_as_unconfirmed(host_factory: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The stop fails, and a process the suite started keeps the output open: nothing may wait for it (R49-2).
+    host = host_factory(b"sleep 8 &\nsleep 8\n", limit=1)
+    really_stop = host.launcher.kill_all
+
+    def refused() -> None:
+        raise IsolationError("sudo: a password is required")
+
+    monkeypatch.setattr(host.launcher, "kill_all", refused)
+    begun = time.monotonic()
+    try:
+        result = host.run()
+    finally:
+        really_stop()
+    assert time.monotonic() - begun < 6, "the engine waited for the suite instead of its stop confirmation time"
+    assert result.outcome == "error" and result.timed_out and result.exit_status is None
+    assert 1 <= result.elapsed_seconds < 5
+    assert result.error is not None and "stop could not be confirmed" in result.error and "sudo: a password is required" in result.error
+    assert "and was stopped" not in result.error
+
+
+def test_runaway_output_is_capped_while_it_is_read(host_factory: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(checks, "MAX_CHECK_OUTPUT_BYTES", 4096)
+    host = host_factory(b"yes\n", limit=1)
+    result = host.run()
+    assert result.outcome == "error" and result.timed_out
+    output = host.evaluation.blob(result.output_sha256)
+    assert output.startswith(b"y\ny\n") and len(output) < 4096 + 200
+    assert b"[thingamajig: output cut at 4096 of " in output
+
+
+def test_engine_memory_does_not_grow_with_the_suites_output(host_factory: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(checks, "MAX_CHECK_OUTPUT_BYTES", 4096)
+    host = host_factory(b"head -c 67108864 /dev/zero\n")
+    tracemalloc.start()
+    try:
+        result = host.run()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert result.outcome == "pass"
+    assert b"output cut at 4096 of 67108864 bytes" in host.evaluation.blob(result.output_sha256)
+    assert peak < 16 * 1024 * 1024, f"the engine held {peak} bytes while reading 64 MiB of output"
+
+
+def test_output_keeps_at_most_its_cap_as_it_arrives() -> None:
+    output = checks._Output(10)
+    for _ in range(1000):
+        output.add(b"0123456789abcdef")
+        assert len(output.kept) <= 10
+    assert output.total == 16000
+    assert output.content() == b"0123456789\n[thingamajig: output cut at 10 of 16000 bytes]\n"
+    small = checks._Output(10)
+    small.add(b"abc")
+    assert small.content() == b"abc"
+
+
+@pytest.mark.parametrize("failure", ["untrusted shell", "probe refused"])
+def test_a_shell_the_preflight_did_not_verify_is_never_executed(host_factory: Any, failure: str) -> None:
+    host = host_factory(PASSING)
+    marker = host.base / "shell-ran"
+    shell = host.base / "shell"
+    shell.write_text(f"#!/bin/sh\ntouch {marker}\nexec /bin/sh \"$@\"\n")
+    shell.chmod(0o777 if failure == "untrusted shell" else 0o755)
+    host.config = CheckConfig(**{**host.config.__dict__, "shell": shell})
+    if failure == "probe refused":
+        host.launcher.probe_error = "sudo refused"
+    result = host.run()
+    assert result.outcome == "error" and result.error is not None and "isolation could not be verified" in result.error
+    assert not marker.exists()
+    observed = result.engine_observed["shell_version"]
+    assert observed.value is None and observed.unavailable is not None and "did not verify the shell" in observed.unavailable
+    assert host.launcher.argvs == []
+
+
+def test_a_verified_shell_reports_its_version_before_the_suite_runs(host_factory: Any) -> None:
+    host = host_factory(PASSING)
+    marker = host.base / "shell-ran"
+    shell = host.base / "shell"
+    shell.write_text(f"#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'test-sh 2.0'; exit 0; fi\ntouch {marker}\nexec /bin/sh \"$@\"\n")
+    shell.chmod(0o755)
+    host.config = CheckConfig(**{**host.config.__dict__, "shell": shell})
+    result = host.run()
+    assert result.outcome == "pass"
+    assert result.engine_observed["shell_version"].value == "test-sh 2.0"
+    assert marker.exists()
 
 
 def test_a_trial_with_a_pass_or_fail_result_is_not_run_again(host_factory: Any) -> None:

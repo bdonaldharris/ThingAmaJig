@@ -44,8 +44,8 @@ For one trial, `run`:
    - the I-2 user can read the copy;
    - the I-2 user can modify neither the copy nor its directory;
    - the copy matches the task's `check_suite` SHA-256.
-6. **Runs `<shell> <suite>`** in the workspace as the I-2 user, through the launcher's `run` mode, with an empty header. The launcher's clean environment holds no credential. Standard output and error are kept together as the raw output, up to 16 MiB; beyond that, the cut is stated in the output.
-7. **Stops and cleans up.** It confirms that every I-2 process has stopped, then removes the workspace and the suite copy.
+6. **Runs `<shell> <suite>`** in the workspace as the I-2 user, through the launcher's `run` mode, with an empty header. The launcher's clean environment holds no credential. Standard output and error are kept together as the raw output. It is read as it arrives, and at most 16 MiB is kept; the rest is counted and discarded, and the cut is stated in the output. So a suite's output cannot exhaust the engine before its time limit.
+7. **Stops and cleans up.** It confirms that every I-2 process has stopped, then removes the workspace and the suite copy. After a timeout, the stop and its confirmation are bounded by `stop_confirm_seconds`, even when the stop fails: the engine never waits for a suite to end on its own.
 8. **Confirms the stored snapshot is unchanged,** then records one `CheckResult`.
 
 ## Outcomes
@@ -56,6 +56,7 @@ For one trial, `run`:
 | The suite exited non-zero | `fail`, with its exit status |
 | The suite ran past the plan's time limit | `error`, stopped, `timed_out: true`, with the limit and the elapsed time |
 | The host could not be verified, or the workspace could not be built | `error`, with the reason, and the suite never started |
+| The suite ran past its time limit, and its stop failed or could not be confirmed | `error`, `timed_out: true`, stating that the stop could not be confirmed, and why |
 | The suite was ended by a signal, or a process it started could not be stopped | `error`, with the reason |
 | The stored snapshot changed | `error`, with the reason |
 
@@ -69,7 +70,7 @@ If the workspace or the suite copy cannot be removed afterward, the result is st
 - **Engine-observed metadata** (`engine_observed`) records each value with its value, or the reason it is unavailable:
   - the ThingAmaJig engine version;
   - the launcher and check suite SHA-256;
-  - the shell's path and its own version report. Many shells, such as `dash`, report none, and that is recorded as unavailable;
+  - the shell's path and its own version report. The shell is run for that report only after the host check has verified it, and before the suite runs. When the host check fails, the shell is never run, and its version is recorded as unavailable. Many shells, such as `dash`, report no version, and that is recorded as unavailable too;
   - the host OS and architecture;
   - the Python and Pydantic versions.
 - **Suite-reported metadata** stays in the raw output. The suite is required to print the versions of the tools it uses (R49-3). `suite_reported` states that those are the suite's own reports, not verified by the engine.
