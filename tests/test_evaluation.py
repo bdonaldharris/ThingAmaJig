@@ -16,7 +16,9 @@ from thingamajig.definition import Dimension
 from thingamajig.evaluation import (
     Evaluation,
     EvaluationError,
+    EvaluationPlan,
     EvaluatorRef,
+    Observed,
     RedactionInput,
     Reviewer,
     Verdict,
@@ -57,6 +59,7 @@ class Harness:
         self.evaluation = Evaluation(self.store, self.experiment, new_label=lambda: f"pkt-{next(numbers):08x}")
         definition = self.store.definition(self.experiment).definition
         self.check_suite = definition.tasks[0].check_suite.sha256
+        self.limits = {task.id: 600 for task in definition.tasks}
         self.arms = {slot.order: slot.arm for slot in definition.assignment.allocation}
 
     def trial(
@@ -69,6 +72,7 @@ class Harness:
         wall_clock: bool = True,
         patch: bytes = PATCH,
         replaces: uuid.UUID | None = None,
+        snapshot: bytes | None = None,
     ) -> uuid.UUID:
         store, experiment = self.store, self.experiment
         trial_id = store.create_trial(experiment, order, replaces=replaces).trial_id
@@ -84,7 +88,7 @@ class Harness:
                 experiment, trial_id, name="wall_clock_seconds", evidence_class=EvidenceClass.DIRECT_OBSERVATION, value=12.5, unit="s", source="test clock"
             )
         if output:
-            snapshot = b"workspace tar " + trial_id.bytes
+            snapshot = snapshot if snapshot is not None else b"workspace tar " + trial_id.bytes
             store.record_output(
                 OutputRecord(
                     schema_version=1,
@@ -109,29 +113,44 @@ class Harness:
         store.transition(experiment, trial_id, state)
         return trial_id
 
+    def plan(self, audit_size: int = 1) -> EvaluationPlan:
+        """The write-once evaluation plan, with a check time limit for every task (R49-2)."""
+        return self.evaluation.create_plan(audit_size=audit_size, audit_seed=7, check_time_limits=self.limits, created_by="operator")
+
     def check(self, trial_id: uuid.UUID, outcome: str = "pass", name: str = "unit tests") -> None:
-        self.evaluation.record_check(
-            trial_id,
-            check=name,
-            command=["pytest", "-q"],
-            check_suite_sha256=self.check_suite,
-            versions={"python": "3.12.1"},
-            exit_status={"pass": 0, "fail": 1, "error": None}[outcome],
-            outcome=outcome,  # type: ignore[arg-type]
-            output=f"{name}: {outcome}\n".encode(),
-            evaluator=CHECKS,
-            started_at=NOW,
-            finished_at=NOW,
-        )
+        self.evaluation.record_check(trial_id, **check_fields(self.check_suite, outcome, name))
 
     def prepare(self, trial_id: uuid.UUID, outcome: str = "pass") -> None:
         """Checks and an interventions report: the evidence a reviewed trial needs."""
         self.check(trial_id, outcome)
+        self.prepare_interventions(trial_id)
+
+    def prepare_interventions(self, trial_id: uuid.UUID) -> None:
         self.evaluation.record_interventions(trial_id, reported_by="operator", interventions=[])
 
     def review(self, label: str, verdicts: Mapping[Dimension, Verdict] | None = None) -> None:
         self.evaluation.build_packet(label, "blinded")
         self.evaluation.record_verdict(label, "blinded", reviewer=REVIEWER, verdicts=verdicts or ALL_PASS, rationale="judged", raw_output=b"raw")
+
+
+def check_fields(check_suite: str, outcome: str = "pass", name: str = "unit tests") -> dict[str, Any]:
+    """A check result's fields, as a check runner reports them."""
+    return {
+        "check": name,
+        "command": ["/bin/sh", "check-suite"],
+        "check_suite_sha256": check_suite,
+        "engine_observed": {"python_version": Observed(value="3.12.1"), "shell_version": Observed(unavailable="the shell reports no version")},
+        "elapsed_seconds": 1.5,
+        "timed_out": False,
+        "exit_status": {"pass": 0, "fail": 1, "error": None}[outcome],
+        "outcome": outcome,
+        "error": "the suite could not be started" if outcome == "error" else None,
+        "output": f"{name}: {outcome}\n".encode(),
+        "evaluator": CHECKS,
+        "isolation_limits": ["Network access is not technically restricted under I-2."],
+        "started_at": NOW,
+        "finished_at": NOW,
+    }
 
 
 @pytest.fixture
@@ -142,10 +161,10 @@ def harness(tmp_path: Path, definition_files: DefinitionFiles) -> Harness:
 def planned(harness: Harness, audit_size: int = 1) -> tuple[list[uuid.UUID], list[str]]:
     """Three completed, prepared trials (B, A, C) and a plan labelling them."""
     trials = [harness.trial(order) for order in (1, 2, 3)]
+    labels = harness.plan(audit_size).labels
     for trial_id in trials:
         harness.prepare(trial_id)
-    plan = harness.evaluation.create_plan(audit_size=audit_size, audit_seed=7, created_by="operator")
-    return trials, plan.labels
+    return trials, labels
 
 
 def label_of(harness: Harness, trial_id: uuid.UUID) -> str:
@@ -161,7 +180,7 @@ def test_plan_labels_completed_trials_and_states_why_others_have_no_packet(harne
     completed = harness.trial(1)
     failed = harness.trial(2, TrialState.FAILED)
     cancelled = harness.trial(3, TrialState.CANCELLED)
-    plan = harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+    plan = harness.plan()
     assert len(plan.labels) == 1
     assert harness.evaluation.label_for(completed) == plan.labels[0]
     reasons = {e.trial_id: e.reason for e in plan.excluded}
@@ -186,16 +205,16 @@ def test_plan_is_refused_while_a_trial_runs_twice_or_with_a_bad_audit_size(harne
     trial = harness.store.create_trial(harness.experiment, 1).trial_id
     harness.store.transition(harness.experiment, trial, TrialState.RUNNING)
     with pytest.raises(EvaluationError, match="still running"):
-        harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+        harness.plan()
     harness.store.transition(harness.experiment, trial, TrialState.CANCELLED)
     with pytest.raises(EvaluationError, match="no completed trial"):
-        harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+        harness.plan()
     harness.trial(2)
     with pytest.raises(EvaluationError, match="audit size"):
-        harness.evaluation.create_plan(audit_size=2, audit_seed=7, created_by="operator")
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+        harness.plan(2)
+    harness.plan()
     with pytest.raises(EvaluationError, match="already recorded"):
-        harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+        harness.plan()
 
 
 # Deterministic checks are stored apart from reviewer judgments (AC1)
@@ -208,7 +227,8 @@ def test_check_results_and_reviewer_verdicts_are_stored_apart_each_attributed(ha
     ev = harness.evaluation
     [check] = ev.checks(trial)
     assert check.evidence_class is EvidenceClass.DIRECT_OBSERVATION
-    assert check.evaluator == CHECKS and check.command == ["pytest", "-q"] and check.versions == {"python": "3.12.1"}
+    assert check.evaluator == CHECKS and check.command == ["/bin/sh", "check-suite"]
+    assert check.engine_observed["python_version"] == Observed(value="3.12.1") and check.time_limit_seconds == 600
     assert ev.blob(check.output_sha256) == b"unit tests: pass\n"
     [verdict] = ev.verdicts()
     assert verdict.evidence_class is EvidenceClass.ASSERTION
@@ -219,25 +239,25 @@ def test_check_results_and_reviewer_verdicts_are_stored_apart_each_attributed(ha
 
 def test_a_check_is_refused_without_output_attribution_or_the_frozen_suite(harness: Harness) -> None:
     no_output = harness.trial(1, output=False)
+    trial = harness.trial(2)
+    with pytest.raises(EvaluationError, match="no evaluation plan"):
+        harness.check(trial)
+    harness.plan()
     with pytest.raises(EvaluationError, match="no captured output"):
         harness.check(no_output)
-    trial = harness.trial(2)
+    record = harness.evaluation.record_check
     with pytest.raises(EvaluationError, match="not declared"):
-        harness.evaluation.record_check(
-            trial, check="c", command=["x"], check_suite_sha256=harness.check_suite, versions={}, exit_status=0, outcome="pass",
-            output=b"", evaluator=EvaluatorRef(role="checks", name="other", version="1"), started_at=NOW, finished_at=NOW,
-        )
+        record(trial, **{**check_fields(harness.check_suite), "evaluator": EvaluatorRef(role="checks", name="other", version="1")})
     with pytest.raises(EvaluationError, match="frozen check suite"):
-        harness.evaluation.record_check(
-            trial, check="c", command=["x"], check_suite_sha256="e" * 64, versions={}, exit_status=0, outcome="pass",
-            output=b"", evaluator=CHECKS, started_at=NOW, finished_at=NOW,
-        )
+        record(trial, **check_fields("e" * 64))
     with pytest.raises(EvaluationError, match="exits 0"):
-        harness.evaluation.record_check(
-            trial, check="c", command=["x"], check_suite_sha256=harness.check_suite, versions={}, exit_status=3, outcome="pass",
-            output=b"", evaluator=CHECKS, started_at=NOW, finished_at=NOW,
-        )
+        record(trial, **{**check_fields(harness.check_suite), "exit_status": 3})
+    with pytest.raises(EvaluationError, match="only an error"):
+        record(trial, **{**check_fields(harness.check_suite), "error": "late"})
+    with pytest.raises(EvaluationError, match="time limit"):
+        record(trial, **{**check_fields(harness.check_suite, "fail"), "timed_out": True})
     assert harness.evaluation.checks(trial) == []
+    assert not (harness.evaluation.root / "blobs").exists()
 
 
 def test_a_check_after_the_packet_is_built_is_refused(harness: Harness) -> None:
@@ -268,15 +288,15 @@ def test_the_blinded_packet_names_no_trial_or_arm_and_holds_the_review_evidence(
 
 def test_a_packet_needs_check_results(harness: Harness) -> None:
     trial = harness.trial(1)
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
+    harness.plan()
     with pytest.raises(EvaluationError, match="no check results"):
         harness.evaluation.build_packet(label_of(harness, trial), "blinded")
 
 
 def test_cues_are_detected_and_a_manual_redaction_is_recorded_with_the_original(harness: Harness) -> None:
     trial = harness.trial(1, patch=b"+# loaded the plan module via get_module\n")
+    harness.plan()
     harness.prepare(trial)
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     label = label_of(harness, trial)
     preview = harness.evaluation.preview_packet(label, "blinded")
     found = {(f.file, f.cue) for f in preview.cue_findings}
@@ -293,8 +313,8 @@ def test_cues_are_detected_and_a_manual_redaction_is_recorded_with_the_original(
 
 def test_remaining_leakage_is_kept_with_the_verdict_and_the_evidence_role_pass_is_partial(harness: Harness) -> None:
     trial = harness.trial(1, patch=b"+# used get_module\n")
+    harness.plan()
     harness.prepare(trial)
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     label = label_of(harness, trial)
     harness.review(label)
     verdict = harness.evaluation.verdict(label, "blinded")
@@ -361,9 +381,9 @@ def test_audit_is_limited_to_the_preselected_sample_and_a_disagreement_triggers_
 
 def test_a_passing_verdict_against_a_failing_check_and_an_unknown_verdict_trigger_adjudication(harness: Harness) -> None:
     trials = [harness.trial(order) for order in (1, 2)]
+    harness.plan()
     harness.prepare(trials[0], outcome="fail")
     harness.prepare(trials[1])
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     contradicted, unknown = (label_of(harness, t) for t in trials)
     harness.review(contradicted)
     harness.review(unknown, {FC: "pass", TD: "pass", SI: "unknown"})
@@ -375,8 +395,8 @@ def test_a_passing_verdict_against_a_failing_check_and_an_unknown_verdict_trigge
 
 def test_adjudication_resolves_triggers_without_changing_any_earlier_record(harness: Harness) -> None:
     trial = harness.trial(1)
+    harness.plan()
     harness.prepare(trial, outcome="fail")
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     label = label_of(harness, trial)
     harness.review(label)
     ev = harness.evaluation
@@ -472,8 +492,8 @@ def test_an_audit_disagreement_gives_one_trigger_for_each_dimension_that_differs
 
 def test_an_adjudication_resolves_only_the_triggers_its_dispositions_concern(harness: Harness) -> None:
     trial = harness.trial(1)
+    harness.plan()
     harness.prepare(trial, outcome="fail")
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     label = label_of(harness, trial)
     harness.review(label, {FC: "pass", TD: "unknown", SI: "pass"})
     ev = harness.evaluation
@@ -490,8 +510,8 @@ def test_an_adjudication_resolves_only_the_triggers_its_dispositions_concern(har
 
 def test_a_disposition_for_a_dimension_without_a_pending_trigger_is_refused(harness: Harness) -> None:
     trial = harness.trial(1)
+    harness.plan()
     harness.prepare(trial, outcome="fail")
-    harness.evaluation.create_plan(audit_size=1, audit_seed=7, created_by="operator")
     label = label_of(harness, trial)
     harness.review(label)
     ev = harness.evaluation

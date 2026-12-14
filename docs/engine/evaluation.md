@@ -11,7 +11,7 @@ This document describes the engine delivered by [Issue #42](https://github.com/b
 
 It builds on the [definition and evidence store](definition-and-evidence-store.md) of Slice A and the [runner](runner-and-isolation.md) of Slice B. The methodology is the [accepted #29 record](../discovery/issue-029-reference-methodology-safety.md), items 5 to 8.
 
-Nothing here runs a check, a reviewer or an agent. Check results arrive from a check runner, and verdicts, audit findings and adjudications are entered by people. No trial has been evaluated.
+Nothing here runs a check, a reviewer or an agent. Check results arrive from a check runner, such as the engine's own [check execution](check-execution.md) (#49), and verdicts, audit findings and adjudications are entered by people. No trial has been evaluated.
 
 ## Decisions it implements
 
@@ -20,7 +20,7 @@ All are recorded on [#42](https://github.com/bdonaldharris/ThingAmaJig/issues/42
 | Decision | Content |
 | --- | --- |
 | R42-1 | Evaluation recording, comparison eligibility, evidence integrity and the C9 summaries. Automated statistical analysis and Markdown reports are deferred. |
-| R42-2 | Running the frozen check suite is a separate slice. This slice records its results, in the format that slice will write. |
+| R42-2 | Running the frozen check suite is a separate slice ([#49](https://github.com/bdonaldharris/ThingAmaJig/issues/49), [check execution](check-execution.md)). This slice records its results. |
 | R42-3 | A full quality pass needs only the critical gates to pass. |
 | R42-4 | A write-once evaluation plan fixes the audit size, seed and sample before any review. |
 | R42-5 | When adjudication is triggered, and what an adjudicator may and may not do. |
@@ -56,7 +56,7 @@ Check results and reviewer verdicts are separate records in separate files, each
 
 ## The evaluation plan (R42-4)
 
-`Evaluation.create_plan(audit_size, audit_seed, created_by)` is the first step. It is refused while any trial is `running`, and it can be written only once. It:
+`Evaluation.create_plan(audit_size, audit_seed, check_time_limits, created_by)` is the first step. It is refused while any trial is `running`, and it can be written only once. It:
 
 - gives every `completed` trial with captured output a random opaque label, such as `pkt-3fa2c1d9`;
 - lists every other trial as excluded, with its state and why (#29 D8):
@@ -64,30 +64,34 @@ Check results and reviewer verdicts are separate records in separate files, each
   - a `cancelled` or `interrupted` trial is a missing outcome;
   - an `infrastructure-failed` trial is an attempt, not an outcome;
   - an unstarted trial, or a completed trial without output, has nothing to review;
-- selects the audit sample: `audit_size` labels, drawn with `random.Random(audit_seed)` from the sorted labels.
+- selects the audit sample: `audit_size` labels, drawn with `random.Random(audit_seed)` from the sorted labels;
+- fixes each task's check time limit, in seconds ([R49-2](https://github.com/bdonaldharris/ThingAmaJig/issues/49#issuecomment-7697666621)). One limit per task applies to every arm. Every task with a trial needs one, a task the definition does not name is refused, and nothing can change a limit later or for one trial.
 
 The audit size must be at least 1. The plan names labels only. The label-to-trial mapping is in `blinding/mapping.json`, which no packet includes.
 
-## Check results (R42-2)
+## Check results (R42-2; R49-1 to R49-4)
 
-`record_check(trial_id, ...)` records one check's result against a trial's captured output:
-- the check's name;
-- its command, as an argument list;
+Checks run after the plan, which fixes their time limit. `check_admission(trial_id, evaluator)` says whether a check may run for a trial, and with which frozen suite and time limit. `record_check(trial_id, ...)` records one result against the trial's captured output:
+- the check's name and command, as an argument list;
 - the frozen check suite's SHA-256;
-- the versions it ran with;
-- its exit status and outcome;
+- what the engine observed (`engine_observed`): each value, or why it is unavailable. A value is never inferred;
+- where the suite's own reports are (`suite_reported`): its raw output, kept apart from what the engine observed;
+- the plan's time limit, the elapsed time, and whether the check was stopped at the limit;
+- its exit status and outcome, and, for an `error`, why the check gave no result;
 - its raw output, stored as a blob;
-- its start and finish times;
-- the evaluator.
+- the isolation limits it ran under;
+- its start and finish times, and the evaluator.
 
 It is refused when:
+- no evaluation plan is recorded, or the plan has no time limit for the trial's task;
 - the trial has no captured output;
 - the evaluator is not declared in the definition;
 - the check suite is not the task's frozen one;
-- the outcome contradicts the exit status: a pass exits 0, a failure exits non-zero, and a check that could not run is an `error`;
-- the trial's blinded packet is already built, because the reviewer would never see a later result.
+- the trial's blinded packet is already built, because the reviewer would never see a later result;
+- the trial already has a `pass` or `fail` result. One suite is one check (R49-1). Only an `error` may be followed by another run;
+- the outcome contradicts the exit status: a pass exits 0, a failure exits non-zero, and a check that could not run or exceeded its limit is an `error`, with a reason and no exit status.
 
-Running the suite is the separate check-execution slice (R42-2). Until it exists, results can be recorded from a run done elsewhere, attributed to the evaluator that ran it.
+A result is validated before its output is stored, so a refused result leaves nothing behind. The engine's [check execution](check-execution.md) writes these records. A result from a run done elsewhere can still be recorded, with the same fields and refusals.
 
 ## Packets and blinding (#29 D9; R42-6)
 
@@ -198,7 +202,7 @@ A contrast may be reported only if none of these holds. Each one found is listed
   - initial bytes: an initial delivery in the delivery log;
   - mediated delivered bytes, for arms B and C: a delivery log;
   - the patch: captured output;
-  - check results, for a completed trial;
+  - check results, for a completed trial: a `pass` or `fail`. A trial whose only results are `error`s, such as timeouts, lacks them: missing evidence under #29 D8, never imputed (R49-2);
   - elapsed time: a `wall_clock_seconds` measurement with a value;
   - an interventions report, which may report none.
 
@@ -218,7 +222,7 @@ It lists every gap: a missing required observation, a missing plan, packet, verd
 
 ## What this slice does not do
 
-- **Run the frozen check suite.** That is a separate slice (R42-2).
+- **Run the frozen check suite.** [Check execution](check-execution.md) does that (#49).
 - **Run or automate the reviewer.** The reviewer is an agent session a person runs outside the engine.
 - **Compute intervals or decide non-inferiority, and write Markdown reports.** Both are deferred (R42-1).
 - **Provide CLI or Streamlit views.** Those are #31.
