@@ -23,5 +23,9 @@ dev = [
     "pytest>=8,<10",
 ]
 
+[tool.pytest.ini_options]
+# readiness/fixture/baseline holds a synthetic project's own unittest tests (#32), which are not this project's.
+testpaths = ["tests"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/thingamajig"]
