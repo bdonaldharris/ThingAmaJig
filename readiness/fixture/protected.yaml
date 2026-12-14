@@ -1,0 +1,17 @@
+# Protected history for the #32 readiness run plans (#29 C8; #41 R41-9; #32 R32-1: "Do not modify protected
+# repositories or artifacts."). readiness/tools/make_plan.py reads each repository's refs with a read-only
+# `git ls-remote` when the plan is made, and the runner checks them again before and after the run.
+#
+# all_refs: true pins every ref the remote lists and sets `exact`, so an added branch or tag also fails the check.
+# Do not push to these repositories while a readiness run is in progress: the after-check would halt the run.
+repositories:
+  - url: https://github.com/bdonaldharris/builder-garage.git
+    all_refs: true
+  - url: https://github.com/bdonaldharris/builder-garage-testbed.git
+    all_refs: true
+  - url: https://github.com/bdonaldharris/ThingAmaJig.git
+    refs: [refs/heads/main]
+archives:
+  # The historical pilot archive (docs/research/pilot-001-sources.md). Its SHA-256 was measured on 2026-12-03.
+  - url: https://github.com/user-attachments/files/35774917/builder-garage-research-pilot.zip
+    sha256: fe8f6b67ca8b62a2da57733844b00284d433490c33d9cf75ac668a5ffd13b2d7

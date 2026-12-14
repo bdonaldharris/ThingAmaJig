@@ -1,0 +1,17 @@
+# Frozen trial conditions for the #32 readiness experiments.
+#
+# Synthetic, non-research harness material (#32 R32-5). Changing any value changes the definitions and their
+# digests: run `python3 readiness/tools/build_fixture.py` again and commit the result.
+#
+# The maintainer confirms the Claude Code version and both models before any session runs (#32 R32-1). The
+# runtime version must equal the version installed on the readiness host: a session whose init event reports
+# another version, or another model, is refused before it does any work.
+claude_code_version: "2.1.277"
+model: "claude-sonnet-5-5"
+reviewer_model: "claude-opus-5-5"
+operating_system: "Ubuntu Linux on the headless readiness VM (#32 R32-3); the exact release is recorded in each run record"
+python: "3.12"
+trial_time_seconds: 900
+trial_turns: 40
+tool_permissions: ["Read", "Edit", "Write", "Glob", "Grep", "Bash"]
+end_to_end_seed: 20261214
