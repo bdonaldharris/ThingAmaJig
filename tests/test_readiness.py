@@ -328,6 +328,9 @@ init = {{"type": "system", "subtype": "init", "session_id": sid, "model": argv[a
         "claude_code_version": "2.1.277", "tools": [], "mcp_servers": [], "skills": [], "plugins": [],
         "apiKeySource": "ANTHROPIC_API_KEY" if os.environ.get("ANTHROPIC_API_KEY") else "none", "cwd": os.getcwd()}}
 event_leak = log.with_suffix(".event-leak").read_text() if log.with_suffix(".event-leak").exists() else ""
+if log.with_suffix(".stderr-flood").exists():  # far more stderr than a pipe holds, before any event (D#55)
+    sys.stderr.write(("warning " + os.environ["ANTHROPIC_API_KEY"] + "\\n") * 8192)
+    sys.stderr.flush()
 if event_leak == "init":  # a stream field the supervisor checks and keeps, carrying the key
     init["tools"] = [os.environ["ANTHROPIC_API_KEY"]]
 print(json.dumps(init))
@@ -465,6 +468,20 @@ def test_values_kept_or_reported_from_the_stream_never_hold_the_key(reviewing: R
         assert any(masked in p for p in record["problems"]) and not any(KEY in p for p in record["problems"])
     else:
         assert record["succeeded"] and record["result"]["usage"] == {"note": masked}
+    for path in reviewing.reviews.rglob("*"):
+        if path.is_file():
+            assert KEY.encode() not in path.read_bytes(), path
+
+
+def test_a_session_that_floods_stderr_completes_and_its_stderr_is_kept_masked(reviewing: Reviewing, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Over 300 KiB of stderr before the first event: the supervisor must drain it while the session runs (D#55).
+    monkeypatch.setattr(review, "SESSION_SECONDS", 20)
+    reviewing.log.with_suffix(".stderr-flood").write_text("")
+    label = reviewing.labels[0]
+    record = review.run_pass(reviewing.ctx, label, "blinded", reviewing.export(label, "blinded"), lambda prompt: KEY)
+    assert record["succeeded"], record["problems"]
+    stderr = (reviewing.reviews / label / "blinded.stderr").read_bytes()
+    assert stderr.count(b"warning " + b"*" * len(KEY)) == 8192
     for path in reviewing.reviews.rglob("*"):
         if path.is_file():
             assert KEY.encode() not in path.read_bytes(), path
