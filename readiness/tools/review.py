@@ -38,7 +38,8 @@ label's directory is removed, and ``STOPPED.json`` in the review records directo
 credential-protection failure (R32-1, R41-8). It is not retried around: escalate on #32, and revoke the key.
 
 The raw output is kept, with the key masked, in the review records directory with a record of the pass, which
-lists the containment checks made. Events are parsed from the masked output, so the values the pass record keeps
+lists the containment checks made. The session's stderr is read while it runs, so a session that writes a lot to it
+never stalls, and is kept beside the raw output, also masked. Events are parsed from the masked output, so the values the pass record keeps
 and the problems it reports hold no key either. ``convert_verdict.py`` turns it into the verdict file ``thingamajig eval
 verdict`` takes.
 """
@@ -63,7 +64,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import yaml
 
@@ -520,6 +521,10 @@ def _supervise(ctx: Context, label: str, header: dict[str, Any], prompt: bytes, 
         proc.stdin.close()
     except BrokenPipeError:
         problems.append("the session closed its input early")
+    # Drain stderr while the session runs, so a session that writes more than a pipe holds never blocks (D#55).
+    errors: list[bytes] = []
+    drain = threading.Thread(target=_drain, args=(proc.stderr, errors), daemon=True)
+    drain.start()
     watchdog = threading.Timer(SESSION_SECONDS, proc.terminate)
     watchdog.start()
     begun = time.monotonic()
@@ -550,7 +555,11 @@ def _supervise(ctx: Context, label: str, header: dict[str, Any], prompt: bytes, 
     except subprocess.TimeoutExpired:
         proc.kill()
         code = proc.wait()
-    stderr = proc.stderr.read().replace(secret, b"*" * len(secret))
+    drain.join(timeout=30)
+    if drain.is_alive():
+        problems.append("the session's stderr stayed open after it ended; what was read is kept")
+    # Mask once all of it is joined, so a key split across two reads is still masked.
+    stderr = b"".join(errors).replace(secret, b"*" * len(secret))
     if init is None and not problems:
         problems.append("the session reported no init event")
     if result is None and not problems:
@@ -565,6 +574,12 @@ def _supervise(ctx: Context, label: str, header: dict[str, Any], prompt: bytes, 
         "raw": b"".join(lines),
         "stderr": stderr,
     }
+
+
+def _drain(stream: IO[bytes], into: list[bytes]) -> None:
+    """Read a stream to its end, keeping every chunk; for a thread, so the writer never blocks on a full pipe."""
+    while chunk := os.read(stream.fileno(), 65536):
+        into.append(chunk)
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
