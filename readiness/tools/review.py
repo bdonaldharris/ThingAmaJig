@@ -38,7 +38,8 @@ label's directory is removed, and ``STOPPED.json`` in the review records directo
 credential-protection failure (R32-1, R41-8). It is not retried around: escalate on #32, and revoke the key.
 
 The raw output is kept, with the key masked, in the review records directory with a record of the pass, which
-lists the containment checks made. ``convert_verdict.py`` turns it into the verdict file ``thingamajig eval
+lists the containment checks made. Events are parsed from the masked output, so the values the pass record keeps
+and the problems it reports hold no key either. ``convert_verdict.py`` turns it into the verdict file ``thingamajig eval
 verdict`` takes.
 """
 
@@ -523,9 +524,11 @@ def _supervise(ctx: Context, label: str, header: dict[str, Any], prompt: bytes, 
     watchdog.start()
     begun = time.monotonic()
     for line in proc.stdout:
-        lines.append(line.replace(secret, b"*" * len(secret)))
+        # Parse the masked line, so nothing kept or reported from the stream holds the key (D#54).
+        masked = line.replace(secret, b"*" * len(secret))
+        lines.append(masked)
         try:
-            event = json.loads(line)
+            event = json.loads(masked)
         except ValueError:
             continue
         if not isinstance(event, dict):

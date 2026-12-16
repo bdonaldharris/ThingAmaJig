@@ -327,6 +327,9 @@ if leak.exists():  # as Claude Code may keep the key, or its last 20 characters,
 init = {{"type": "system", "subtype": "init", "session_id": sid, "model": argv[argv.index("--model") + 1],
         "claude_code_version": "2.1.277", "tools": [], "mcp_servers": [], "skills": [], "plugins": [],
         "apiKeySource": "ANTHROPIC_API_KEY" if os.environ.get("ANTHROPIC_API_KEY") else "none", "cwd": os.getcwd()}}
+event_leak = log.with_suffix(".event-leak").read_text() if log.with_suffix(".event-leak").exists() else ""
+if event_leak == "init":  # a stream field the supervisor checks and keeps, carrying the key
+    init["tools"] = [os.environ["ANTHROPIC_API_KEY"]]
 print(json.dumps(init))
 print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": "echo " + os.environ.get("ANTHROPIC_API_KEY", "")}}]}}}}))
 if resume:
@@ -334,7 +337,8 @@ if resume:
 else:
     block = {{"verdicts": {{"functional_correctness": "pass", "tests_and_documentation": "fail", "scope_and_isolation": "pass"}}, "rationale": "Tests are missing."}}
 text = "Reviewed.\\n```json\\n" + json.dumps(block) + "\\n```"
-print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": text, "total_cost_usd": 0.01}}))
+usage = {{"note": os.environ["ANTHROPIC_API_KEY"]}} if event_leak == "result" else {{}}
+print(json.dumps({{"type": "result", "subtype": "success", "is_error": False, "result": text, "total_cost_usd": 0.01, "usage": usage}}))
 """
 
 WRAPPER = """import sys, types
@@ -448,6 +452,22 @@ def test_a_blinded_pass_sends_only_the_packet_and_never_the_key_in_argv_or_recor
     assert record["state_sha256"] == hashlib.sha256(saved).hexdigest()
     assert record["containment"]["after"]["verified"]
     assert budget.reviewer_session_count(reviewing.reviews) == 1
+
+
+@pytest.mark.parametrize("where", ["init", "result"])
+def test_values_kept_or_reported_from_the_stream_never_hold_the_key(reviewing: Reviewing, where: str) -> None:
+    reviewing.log.with_suffix(".event-leak").write_text(where)
+    label = reviewing.labels[0]
+    record = review.run_pass(reviewing.ctx, label, "blinded", reviewing.export(label, "blinded"), lambda prompt: KEY)
+    masked = "*" * len(KEY)
+    if where == "init":
+        assert not record["succeeded"] and record["init"]["tools"] == [masked]
+        assert any(masked in p for p in record["problems"]) and not any(KEY in p for p in record["problems"])
+    else:
+        assert record["succeeded"] and record["result"]["usage"] == {"note": masked}
+    for path in reviewing.reviews.rglob("*"):
+        if path.is_file():
+            assert KEY.encode() not in path.read_bytes(), path
 
 
 @pytest.mark.parametrize("kept", ["full", "suffix"])
